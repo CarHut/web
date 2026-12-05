@@ -1,7 +1,7 @@
 import '../../css/searchlist/Offers.css';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import APIMethods from '../../api/APIMethods';
+import APIMethods, { sellerDisplayName } from '../../api/APIMethods';
 import LoadingCircle from '../maincomponents/LoadingCircle';
 
 function Offers({offersPerPage, sortBy, fetchedState, setResultsListLength, setLoadingResultsListLength, loadingResultsListLength}) {
@@ -12,9 +12,16 @@ function Offers({offersPerPage, sortBy, fetchedState, setResultsListLength, setL
     const [imagesForDisplayedCars, setImagesForDisplayedCars] = useState([]);
     const [sellerNames, setSellerNames] = useState([]);
 
-    // The backend has no public endpoint for a seller's name yet, so a neutral label is shown.
-    const fetchSellerInfoOfLoadedCars = () => {
-        setSellerNames(cars.map(() => 'Private seller'));
+    // Public seller info (GET /users/{id}/public, cached per seller id); neutral label when it cannot be loaded.
+    const fetchSellerInfoOfLoadedCars = async () => {
+        const loadedCars = cars;
+        const sellers = await Promise.all(loadedCars.map((car) => APIMethods.getPublicUser(car.sellerId)));
+        setSellerNames(sellers.map((seller) => ({
+            name: sellerDisplayName(seller) || 'Private seller',
+            details: seller
+                ? `@${seller.username} · ${seller.numOfOfferedCars ?? 0} ${seller.numOfOfferedCars === 1 ? 'offer' : 'offers'}`
+                : ''
+        })));
     }
 
     const fetchCars = async () => {
@@ -108,7 +115,7 @@ function Offers({offersPerPage, sortBy, fetchedState, setResultsListLength, setL
                 >
                     <div className='offer-wrapper' key={index}>
                         <div className='offer-left-wrapper'>
-                            <div className='car-stats-text'>{new Date(car.dateAdded).toLocaleDateString()}</div>
+                            <div className='car-stats-text'>{new Date(car.date ?? car.dateAdded).toLocaleDateString()}</div>
                             <div className='offer-car-title'>{car.header}</div>
                             <div className='car-stats-wrapper'>
                                 <div className='car-stats-column'>
@@ -116,7 +123,7 @@ function Offers({offersPerPage, sortBy, fetchedState, setResultsListLength, setL
                                     <div className='car-stats-text'>{car.year}</div>
                                     <div className='car-stats-text'>{car.power ? `${car.power} kW` : ''}</div>
                                     <div className='car-stats-text'>{car.fuel}</div>
-                                    <div className='car-stats-text'>{new Date(car.dateAdded).toDateString()}</div>
+                                    <div className='car-stats-text'>{new Date(car.date ?? car.dateAdded).toDateString()}</div>
                                 </div>
                                 <div className='car-stats-column'>
                                     <div className='car-stats-text'>{car.bodyType}</div>
@@ -128,7 +135,8 @@ function Offers({offersPerPage, sortBy, fetchedState, setResultsListLength, setL
                                 <div className='car-stats-column'>
                                     <div className='car-stats-text'>Seller</div>
                                     <div className='line-container-seller' />
-                                    <div className='car-stats-text'>{sellerNames[index]}</div>
+                                    <div className='car-stats-text'>{sellerNames[index] ? sellerNames[index].name : ''}</div>
+                                    <div className='car-stats-text'>{sellerNames[index] ? sellerNames[index].details : ''}</div>
                                     <div className='car-stats-text'>{car.location && !String(car.location).startsWith('JSHandle:') ? car.location : ''}</div>
                                 </div>
                             </div>

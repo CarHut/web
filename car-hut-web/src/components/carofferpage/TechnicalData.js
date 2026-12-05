@@ -118,7 +118,7 @@ function TechnicalData({car}) {
                         </div>
                         <div className='technical-data-body-line'>
                             <div className='technical-data-content-text'>Date added</div>
-                            <div className='technical-data-content-text-value'>{new Date(carModel.dateAdded).toLocaleDateString()}</div>    
+                            <div className='technical-data-content-text-value'>{new Date(carModel.date ?? carModel.dateAdded).toLocaleDateString()}</div>    
                         </div>
                     </div>
                 </div>

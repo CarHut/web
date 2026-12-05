@@ -1,5 +1,5 @@
 import '../../css/carofferpage/CarMainInfo.css';
-import APIMethods from '../../api/APIMethods';
+import APIMethods, { sellerDisplayName } from '../../api/APIMethods';
 import { useEffect, useState } from 'react';
 import LoadingCircle from '../../components/maincomponents/LoadingCircle';
 
@@ -12,14 +12,9 @@ function CarMainInfo({car}) {
     const [showSuccessMessage, setShowSuccessMessage] = useState(false);
 
     const fetchSellerFullName = async (sellerId) => {
-        try {
-            const fullName = await APIMethods.getFirstNameAndSurnameByUserId(sellerId);
-            setCarSellerFullName(fullName);
-        } catch (error) {
-            // No public seller-profile endpoint in the backend yet.
-            setCarSellerFullName('Private seller');
-            console.log(`[CarOfferPage][CarMainInfo][fetchSellerFullName][ERROR] - Cannot fetch full name of seller with id=${sellerId}. Stack trace message: ${error}`);
-        }
+        // GET /users/{id}/public; null when it fails -> neutral fallback
+        const seller = await APIMethods.getPublicUser(sellerId);
+        setCarSellerFullName(sellerDisplayName(seller) || 'Private seller');
     }
 
     useEffect(() => {
