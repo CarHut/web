@@ -18,7 +18,7 @@ function ImportantData({car}) {
                 <img className='car-offer-important-data-img' src={require('../../images/caroffer/power.png')}/>
                 <div className='car-offer-important-data-text-wrapper'>
                     <div className='car-offer-important-data-label'>Power</div>
-                    <div className='car-offer-important-data-value'>{carModel.enginePower}</div>
+                    <div className='car-offer-important-data-value'>{carModel.enginePower ?? carModel.power}</div>
                 </div>
             </div>
             <div className='car-offer-important-data-entity-wrapper'>

@@ -11,10 +11,13 @@ function SuccessfulVerificationPage() {
 
 
     const verifyAccount = async (token) => {
-        console.log(token);
-        const response = await APIMethods.verifyAccount(token);
-        if (response.status === 200) {
-            setVerified(true);
+        try {
+            // GET /auth/verify-registration?token= -> GenericResponseModel; unknown token -> 400 (throws)
+            const response = await APIMethods.verifyAccount(token);
+            setVerified(Boolean(response && response.bodyPayload === true));
+        } catch (error) {
+            console.log(`[SuccessfulVerificationPage][verifyAccount][ERROR] - ${error}`);
+            setVerified(false);
         }
     }
 

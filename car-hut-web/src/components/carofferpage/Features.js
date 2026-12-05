@@ -11,8 +11,11 @@ function Features({ car, stateType }) {
         try {
             if (stateType === 'add') {
                 setFeatures(carModel.features);
-            } else {
+            } else if (Array.isArray(carModel.features) && carModel.features.length > 0) {
+                // GET /features/names?ids=1,2,3 (offers from the backend currently carry no feature ids)
                 setFeatures(await APIMethods.getMultipleFeaturesByIds(carModel.features));
+            } else {
+                setFeatures([]);
             }
         } catch (error) {
             console.log(`[CarOfferPage][Features][fetchFeatures][ERROR] - Cannot fetch features. Stack trace message: ${error}`);

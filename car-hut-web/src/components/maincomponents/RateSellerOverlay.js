@@ -47,24 +47,19 @@ function RateSellerOverlay({ sellerId, sellerRating }) {
         }
 
         try {
-            const userId = await APIMethods.getUserIdByUsername(localStorage.getItem("username"));
-            const response = await APIMethods.giveSellerRating(userId, sellerId, newRating);
-
-            if (response.status === 200) {
-                setShowErrorRating(false);
-                setShowSuccess(true);
-            } else {
-                setShowErrorRating(true);
-                setShowSuccess(false);
-            }
-
+            // 201 on success; 400 (e.g. rating yourself) / 401 / 403 throw
+            await APIMethods.giveSellerRating(sellerId, newRating);
+            setShowErrorRating(false);
+            setShowSuccess(true);
         } catch (error) {
             console.log("Error occured while giving seller rating. Error: " + error);
+            setShowErrorRating(true);
+            setShowSuccess(false);
         }
     }
 
     const decideColorOfStar = (value) => {
-        return newRating === 0 && sellerRating !== null ? sellerRating.rating >= value ? "gold" : "fff" : newRating >= value ? "gold" : "fff";
+        return newRating === 0 && sellerRating !== null && sellerRating !== undefined ?sellerRating.rating >= value ? "gold" : "fff" : newRating >= value ? "gold" : "fff";
     }
 
     return (

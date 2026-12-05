@@ -62,7 +62,7 @@ function LoginRegisterPage() {
     useEffect(() => {    
         if (localStorage.getItem('socket') != null && localStorage.getItem('socket') != undefined) {
             localStorage.removeItem('socket')
-            const socket = SocketAPI.connectToSocket(localStorage.getItem('username'));
+            const socket = SocketAPI.connectToSocket();
             localStorage.setItem('socket', socket);
         }
     }, []);
@@ -100,90 +100,36 @@ function LoginRegisterPage() {
             username: username,
             email: registerEmail,
             password: registerPassword,
-            repeatPassword: repeatRegisterPassword
+            repeatedPassword: repeatRegisterPassword
         }
 
         try {
+            // POST /auth/register answers GenericResponseModel {bodyPayload, statusMessage, statusCode}.
+            // Errors (400 validation, 503 no mail server, ...) throw ApiError whose message is the statusMessage.
             const response = await APIMethods.registerInitiate(registerBody);
-            const responseText = await response.text();
-            
-            if (responseText !== 'Successfully initiated registration.') {
-                switch (responseText) {
-                    case 'SUCCESS':
-                        setShowRegistrationError(false);
-                        setRegistrationErrorMessage('');
-                        break;
-                    case 'INVALID_FIRST_NAME':
-                        setShowRegistrationError(true);
-                        setRegistrationErrorMessage('Invalid first name.');
-                        break;
-                    case 'INVALID_SURNAME':
-                        setShowRegistrationError(true);
-                        setRegistrationErrorMessage('Invalid surname.');
-                        break;
-                    case 'INVALID_USERNAME':
-                        setShowRegistrationError(true);
-                        setRegistrationErrorMessage('Invalid username.');
-                        break;
-                    case 'USERNAME_IN_USE':
-                        setShowRegistrationError(true);
-                        setRegistrationErrorMessage('Username is already used.');
-                        break;
-                    case 'PASSWORDS_DO_NOT_MATCH':
-                        setShowRegistrationError(true);
-                        setRegistrationErrorMessage('Passwords do not match.');
-                        break;
-                    case 'INVALID_EMAIL':
-                        setShowRegistrationError(true);
-                        setRegistrationErrorMessage('Invalid e-mail.');
-                        break;
-                    case 'EMAIL_IN_USE':
-                        setShowRegistrationError(true);
-                        setRegistrationErrorMessage('E-mail is already used.');
-                        break;
-                    case 'SHORT_PASSWORD':
-                        setShowRegistrationError(true);
-                        setRegistrationErrorMessage('Password must have atleast 8-characters.');
-                        break;
-                    case 'PASSWORD_DOES_NOT_CONTAIN_UPPER_CHARACTER':
-                        setShowRegistrationError(true);
-                        setRegistrationErrorMessage('Password must contain atleast one upper character.');
-                        break;
-                    case 'PASSWORD_DOES_NOT_CONTAIN_DIGIT':
-                        setShowRegistrationError(true);
-                        setRegistrationErrorMessage('Password must contain atleast one digit.');
-                        break;
-                    case 'PASSWORD_DOES_NOT_CONTAIN_SPECIAL_CHARACTER':
-                        setShowRegistrationError(true);
-                        setRegistrationErrorMessage('Password must contain atleast one special character (e.g. \'@\',\'_\',..).');
-                        break;
-                    case 'INVALID_PASSWORD':
-                        setShowRegistrationError(true);
-                        setRegistrationErrorMessage('Password contains invalid character/s.');
-                        break; 
-                    case 'REGISTRATION_TOKEN_ALREADY_SENT':
-                        setShowRegistrationError(true);
-                        setRegistrationErrorMessage(`E-mail with verification was already sent to ${registerEmail}.`)                                      
-                    default:
-                        break;
-                }
-            }
-
-            if (responseText === 'SUCCESS') {
+            if (response && response.bodyPayload === true) {
+                setShowRegistrationError(false);
+                setRegistrationErrorMessage('');
                 setRegisterLoading(false);
-                navigate(`/register/emailSent?email=${registerEmail}`);
+                navigate(`/register/emailSent?email=${encodeURIComponent(registerEmail)}`);
+                return;
             }
+            setShowRegistrationError(true);
+            setRegistrationErrorMessage((response && response.statusMessage) || 'Registration failed. Please try again later.');
             setRegisterLoading(false);
         } catch (error) {
             console.log(`[LoginRegisterPage][handleRegisterSubmit][ERROR] - Cannot register user. Stack trace message: ${error}`);
             setShowRegistrationError(true);
             setRegisterLoading(false);
-            setRegistrationErrorMessage('Internal error. Please try again later.');     
+            setRegistrationErrorMessage(error && error.status && error.message ? error.message : 'Internal error. Please try again later.');
         }
     }
 
-    const handleGoogleLogin = () => {
-        AuthUtil.initiateOauth2GoogleLogin();
+    const [showGoogleError, setShowGoogleError] = useState(false);
+
+    const handleGoogleLogin = async () => {
+        // 503 when Google login is not configured on the server
+        setShowGoogleError(!(await AuthUtil.initiateOauth2GoogleLogin()));
     }
 
     return (
@@ -232,6 +178,7 @@ function LoginRegisterPage() {
                             src={require('../images/google.png')}
                             onClick={() => handleGoogleLogin()}
                         />
+                        {showGoogleError ? <div className='error-text'>Google login is not available right now.</div> : ""}
                     </div>
                     <div className='register-wrapper'>
                         <div className='header-label'>Register</div>

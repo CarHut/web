@@ -14,8 +14,8 @@ function SavedSearches() {
     const fetchSavedSearches = async () => {
         setLoading(true);
         try {
-            const response = await APIMethods.getSavedSearchesByUsername(localStorage.getItem('username'));
-            setSavedSearches(response);
+            const response = await APIMethods.getSavedSearches();
+            setSavedSearches(Array.isArray(response) ? response : []);
             setLoading(false);
         } catch (error) {
             console.log(`[UserProfilePage][SavedSearches][fetchSavedSearches][ERROR] - Cannot fetch saved searches. Stack trace message: ${error}`);
@@ -28,15 +28,15 @@ function SavedSearches() {
     }, []);
 
     const transformBrandsAndModelsToString = (brandsAndModels) => {
-        console.log(savedSearches[0].sortBy);
-        const resultString = brandsAndModels.map((row) => `${row.brand} ${row.model}`).join(', ');
+
+        const resultString = (brandsAndModels || []).map((row) => `${row.brand} ${row.model}`).join(', ');
        
-        return resultString.length > 22 ? resultString.substring(22) + "..." : resultString;
+        return resultString.length > 22 ? resultString.substring(0, 22) + "..." : resultString;
     }
 
     const removeSavedSearch = async (id) => {
         try {
-            const response = await APIMethods.removeSavedSearch(id);
+            await APIMethods.removeSavedSearch(id); // DELETE, 204
             fetchSavedSearches();
         } catch (error) {
             console.log(`[UserProfilePage][SavedSearches][removeSavedSearch][ERROR] - Cannot remove saved search from server. Stack trace message: ${error}`);

@@ -14,7 +14,7 @@ function ProfileContent() {
     const location = useLocation();
 
     useEffect(() => {
-        SocketAPI.connectToSocket(localStorage.getItem('username'));
+        SocketAPI.connectToSocket();
     }, []);
 
     const renderProfileContentByLocation = () => {

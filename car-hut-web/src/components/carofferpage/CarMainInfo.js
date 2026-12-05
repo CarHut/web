@@ -16,6 +16,8 @@ function CarMainInfo({car}) {
             const fullName = await APIMethods.getFirstNameAndSurnameByUserId(sellerId);
             setCarSellerFullName(fullName);
         } catch (error) {
+            // No public seller-profile endpoint in the backend yet.
+            setCarSellerFullName('Private seller');
             console.log(`[CarOfferPage][CarMainInfo][fetchSellerFullName][ERROR] - Cannot fetch full name of seller with id=${sellerId}. Stack trace message: ${error}`);
         }
     }
@@ -27,7 +29,8 @@ function CarMainInfo({car}) {
     const addCarToWishlist = async () => {
         setLoadingAddCarToWishlist(true);
         try {
-            const state = await APIMethods.addCarToSavedByUser(-999, localStorage.getItem('username'), carModel.id);
+            // 201 on success (saving twice is a no-op); throws on any error
+            await APIMethods.addSavedCar(carModel.id);
             setShowAddCarToWishlistErrorMessage(false);
             setLoadingAddCarToWishlist(false);
             setShowSuccessMessage(true);

@@ -66,17 +66,13 @@ function PasswordResetPage() {
         }
 
         try {
-            const response = await APIMethods.resetPasswordInitiate(resetPasswordToken, newPassword, repeatNewPassword, accountDetails.email);
-            
-            if (response.status === 200) {
-                navigate("/userProfile/account")
-            } else {
-                console.log(`[PasswordResetPage][handlePasswordReset][ERROR] - Cannot initiate password reset. Something went wrong internally on server.`);
-            }
-
+            // Password reset has no backend endpoint yet: this throws and the error message is shown.
+            await APIMethods.resetPasswordInitiate(resetPasswordToken, newPassword, repeatNewPassword, accountDetails.email);
+            navigate("/userProfile/account");
             setLoading(false);
         } catch (error) {
             console.log(`[PasswordResetPage][handlePasswordReset][ERROR] - Cannot initiate password reset. Stack trace message: ${error}`);
+            setShowErrorMessage(true);
             setLoading(false);
         }
     }
@@ -90,7 +86,7 @@ function PasswordResetPage() {
         // Socket reconnecting
         if (localStorage.getItem('socket') != null && localStorage.getItem('socket') != undefined) {
             localStorage.removeItem('socket')
-            const socket = SocketAPI.connectToSocket(localStorage.getItem('username'));
+            const socket = SocketAPI.connectToSocket();
             localStorage.setItem('socket', socket);
         }
 

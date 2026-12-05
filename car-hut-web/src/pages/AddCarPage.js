@@ -20,7 +20,7 @@ function AddCarPage() {
     useEffect(() => {    
         if (localStorage.getItem('socket') != null && localStorage.getItem('socket') != undefined) {
             localStorage.removeItem('socket')
-            const socket = SocketAPI.connectToSocket(localStorage.getItem('username'));
+            const socket = SocketAPI.connectToSocket();
             localStorage.setItem('socket', socket);
         }
     }, []);

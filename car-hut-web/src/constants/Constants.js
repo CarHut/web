@@ -1,14 +1,23 @@
-const currentPublicIp = 'localhost' 
+// Base URL of the CarHut backend API (monolith, all endpoints under /api).
+// Override at build time with REACT_APP_API_BASE_URL, e.g. https://carhut.example.com/api
+const apiBaseUrl = (process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080/api').replace(/\/+$/, '');
+
+// ws(s)://<host>/api/chat/ws derived from the API base URL (http -> ws, https -> wss).
+const deriveSocketAddress = (baseUrl) => {
+    try {
+        const url = new URL(baseUrl, window.location.origin);
+        url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+        return `${url.toString().replace(/\/+$/, '')}/chat/ws`;
+    } catch (e) {
+        return 'ws://localhost:8080/api/chat/ws';
+    }
+};
+
 const Constants = {
-    proxyBasePath: `http://${currentPublicIp}:8080`,
-    carHutApiBasePath: `http://${currentPublicIp}:8001/carhut-api`,
-    webAddress: `http://${currentPublicIp}:3000/`,
-
-    baseAPIPath: `http://${currentPublicIp}:8001/api/`,
-    baseAddressPath: `http://${currentPublicIp}:8001/`,
-
-    socketAddress: `ws://${currentPublicIp}:8081/chat`,
-    baseMessagingAPIPath: `http://${currentPublicIp}:8081/api/chat`
-}
+    apiBaseUrl: apiBaseUrl,
+    socketAddress: deriveSocketAddress(apiBaseUrl),
+    // Address of this web app (used for full-page redirects).
+    webAddress: `${window.location.origin}/`
+};
 
 export default Constants;

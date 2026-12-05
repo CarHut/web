@@ -75,12 +75,11 @@ function Offers({ graphChangeContent, filters, numOfOffers }) {
             dateFrom: filters.dateFrom,
             dateTo: filters.dateTo
         }
-        const offersResponse = await APIMethods.getOffersForMinMaxPoint(minmaxVal, minmaxValType, offersFilterModel, 10, currentPage);
-        if (offersResponse.statusCode !== 200) {
-            return;
+        try {
+            setOffers(await APIMethods.getOffersForMinMaxPoint(minmaxVal, minmaxValType, offersFilterModel, 10, currentPage));
+        } catch (error) {
+            console.log(`Cannot fetch offers for min/max point. Error: ${error}`);
         }
-        const offers = JSON.parse(offersResponse.responseBody);
-        setOffers(offers);
     }
 
     const fetchOffersForMedianPoint = async (medianVal) => {
@@ -105,12 +104,11 @@ function Offers({ graphChangeContent, filters, numOfOffers }) {
             dateFrom: filters.dateFrom,
             dateTo: filters.dateTo
         }
-        const offersResponse = await APIMethods.getOffersForMedianPoint(medianVal, offersFilterModel, 10, currentPage);
-        if (offersResponse.statusCode !== 200) {
-            return;
+        try {
+            setOffers(await APIMethods.getOffersForMedianPoint(medianVal, offersFilterModel, 10, currentPage));
+        } catch (error) {
+            console.log(`Cannot fetch offers for median point. Error: ${error}`);
         }
-        const offers = JSON.parse(offersResponse.responseBody);
-        setOffers(offers);
     }
 
     const fetchImagesForOffers = async () => {
@@ -119,13 +117,11 @@ function Offers({ graphChangeContent, filters, numOfOffers }) {
             return;
         }
         for (const offer of offers) {
-            const response = await APIMethods.getImageByOfferId(offer.id);
-            if (response !== null && response !== undefined && response.statusCode === 200) {
-                const responseBody = JSON.parse(response.responseBody);
-                const base64String = btoa(new Uint8Array(responseBody).reduce((data, byte) => data + String.fromCharCode(byte), ''));
+            const dataUrl = await APIMethods.getFirstImageDataUrl(offer.id);
+            if (dataUrl !== null) {
                 imagesTemp.push({
                     offerId: offer.id,
-                    img: `data:image/png;base64,${base64String}`
+                    img: dataUrl
                 });
             } else {
                 imagesTemp.push({
@@ -159,12 +155,11 @@ function Offers({ graphChangeContent, filters, numOfOffers }) {
             dateFrom: filters.dateFrom,
             dateTo: filters.dateTo
         }
-        const offersResponse = await APIMethods.getOffersWithFilters(offersFilterModel, null, null, 10, currentPage);
-        if (offersResponse.statusCode !== 200) {
-            return;
+        try {
+            setOffers(await APIMethods.getOffersWithFilters(offersFilterModel, null, null, 10, currentPage));
+        } catch (error) {
+            console.log(`Cannot fetch offers with filters. Error: ${error}`);
         }
-        const offers = JSON.parse(offersResponse.responseBody);
-        setOffers(offers);
     }
 
     const generateOffers = () => {
@@ -193,7 +188,7 @@ function Offers({ graphChangeContent, filters, numOfOffers }) {
                             </div>
                         </div>
                         <div className='offer-price-label'>{offer.price} €</div>
-                        <div className='offer-params-row'>{new Date(offer.date).toLocaleDateString()}</div>
+                        <div className='offer-params-row'>{offer.dateAdded ? new Date(offer.dateAdded).toLocaleDateString() : ''}</div>
                     </div>
                     <div className="offer-right-wrapper">
                     <LazyLoadImage
@@ -216,9 +211,11 @@ function Offers({ graphChangeContent, filters, numOfOffers }) {
     }
 
     const generatePageNumbers = () => {
-        const startIdx = currentPage < 3 ? 1 : currentPage > pages - 2 ? pages - 4 : currentPage - 2;
+        // Pages are 1-based; never show page numbers below 1 or above the last page.
+        const startIdx = Math.max(1, currentPage < 3 ? 1 : currentPage > pages - 2 ? pages - 4 : currentPage - 2);
+        const endIdx = Math.min(startIdx + 5, Math.max(pages, 1) + 1);
         const pageNumbersArr = [];
-        for (let i = startIdx; i < startIdx + 5; i++) {
+        for (let i = startIdx; i < endIdx; i++) {
             if (i === currentPage) {
                 pageNumbersArr.push(<div className='page-number-wrapper selected' onClick={(e) => onPickedPage(i)}>{i}</div>)    
             } else {

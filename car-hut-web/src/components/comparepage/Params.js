@@ -104,17 +104,21 @@ const Params = ({ setRawGraphData, graphChangeContent, overlayActive }) => {
             dateRangeTo:        dateToInc,
             numOfLabels:        numberOfLabels
         };
-        const response = await APIMethods.getPriceComparisonData(filters, true, true, true, true, true);
-        const data = await response.json();
-        console.log(data);
-        setRawGraphData(data.responseBody);
+        if (numberOfLabels === null || numberOfLabels === undefined || numberOfLabels === '') {
+            // The statistics endpoint needs the number of labels (400 otherwise).
+            return;
+        }
+        try {
+            const data = await APIMethods.getPriceComparisonData(filters, true, true, true, true, true);
+            setRawGraphData(data);
+        } catch (error) {
+            console.log(`Cannot fetch price comparison data. Error: ${error}`);
+        }
     }
 
     const fetchFuelTypes = async () => {
         try {
-            const data = await APIMethods.getFuelTypes();
-            const responseBody = data.responseBody;
-            const json = JSON.parse(responseBody);
+            const json = await APIMethods.getFuelTypes();
             const mappedFuelTypes = [];
             json.map((fuelType, idx) => {
                 mappedFuelTypes.push({key: idx, value: fuelType, textValue: fuelType});
@@ -127,9 +131,7 @@ const Params = ({ setRawGraphData, graphChangeContent, overlayActive }) => {
 
     const fetchBrands = async () => {
         try {
-            const data = await APIMethods.getAllBrands();
-            const responseBody = data.responseBody;
-            const json = JSON.parse(responseBody);
+            const json = await APIMethods.getAllBrands();
             const mappedBrands = [];
             json.map((currBrand, idx) => {
                 mappedBrands.push({key: currBrand.id, value: currBrand.brand, textValue: currBrand.brand});
@@ -143,9 +145,11 @@ const Params = ({ setRawGraphData, graphChangeContent, overlayActive }) => {
     const onPickedBrand = async (e) => {
         try {
             const brandId = await APIMethods.getBrandIdFromBrandName(e.currentTarget.value);
-            setPickedBrand(brandId.responseBody);
+            setPickedBrand(brandId);
+            setPickedModel(null);
             const tempFilters = { ...filters };
-            tempFilters.brandId = brandId.responseBody;
+            tempFilters.brandId = brandId;
+            tempFilters.modelId = null;
             setFilters(tempFilters);
         } catch (error) {
             console.log('Cannot set picked brand. Error: ' + error);
@@ -155,9 +159,9 @@ const Params = ({ setRawGraphData, graphChangeContent, overlayActive }) => {
     const onPickedModel = async (e) => {
         try {
             const modelId = await APIMethods.getModelIdByModelName(e.currentTarget.value, pickedBrand);
-            setPickedModel(modelId.responseBody);
+            setPickedModel(modelId);
             const tempFilters = { ...filters };
-            tempFilters.modelId = modelId.responseBody;
+            tempFilters.modelId = modelId;
             setFilters(tempFilters);
         } catch (error) {
             console.log('Cannot set picked model. Error: ' + error);
@@ -165,10 +169,12 @@ const Params = ({ setRawGraphData, graphChangeContent, overlayActive }) => {
     }
 
     const fetchModels = async () => {
+        if (pickedBrand === null || pickedBrand === undefined) {
+            setModels([]);
+            return;
+        }
         try {
-            const data = await APIMethods.getModelsByBrandId(pickedBrand);
-            const responseBody = data.responseBody;
-            const json = JSON.parse(responseBody);
+            const json = await APIMethods.getModelsByBrandId(pickedBrand);
             const mappedModels = [];
             json.map((currModel, idx) => {
                 mappedModels.push({key: currModel.id, value: currModel.model, textValue: currModel.model});
@@ -249,7 +255,7 @@ const Params = ({ setRawGraphData, graphChangeContent, overlayActive }) => {
         try {
             setPickedMilTo(e.target.value);
             const tempFilters = { ...filters };
-            tempFilters.brandId = e.target.value;
+            tempFilters.milTo = e.target.value;
             setFilters(tempFilters);
         } catch (error) {
             console.log(`Cannot pick mileage to. Error ${error}`);
@@ -352,8 +358,7 @@ const Params = ({ setRawGraphData, graphChangeContent, overlayActive }) => {
         }
 
         try {
-            const response = await APIMethods.getNumberOfFilteredCars(offersFilterModel);
-            setNumOfOffers(response.responseBody);
+            setNumOfOffers(await APIMethods.getNumberOfFilteredCars(offersFilterModel));
         } catch (e) {
             console.log('Cannot fetch number of filtered out offers.');
         }
