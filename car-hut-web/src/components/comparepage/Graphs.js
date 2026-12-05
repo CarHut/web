@@ -28,7 +28,7 @@ function Graphs({ rawGraphData, setGraphChangeContent, setOverlayActive }) {
                 <div/>
             );
         }
-        const dataJson = JSON.parse(rawGraphData);
+        const dataJson = typeof rawGraphData === "string" ? JSON.parse(rawGraphData) : rawGraphData;
         if (dataJson !== null) {
             if (dataJson.median !== null && dataJson.median !== undefined) {
                 const prepData = {
@@ -91,7 +91,7 @@ function Graphs({ rawGraphData, setGraphChangeContent, setOverlayActive }) {
                 <div/>
             );
         }
-        const dataJson = JSON.parse(rawGraphData);
+        const dataJson = typeof rawGraphData === "string" ? JSON.parse(rawGraphData) : rawGraphData;
         if (dataJson !== null) {
             if (dataJson.minMax !== null && dataJson.minMax !== undefined) {
                 const prepData = {
@@ -160,7 +160,7 @@ function Graphs({ rawGraphData, setGraphChangeContent, setOverlayActive }) {
                 <div/>
             );
         }
-        const dataJson = JSON.parse(rawGraphData);
+        const dataJson = typeof rawGraphData === "string" ? JSON.parse(rawGraphData) : rawGraphData;
         if (dataJson !== null) {
             if (dataJson.priceDistribution !== null && dataJson.priceDistribution !== undefined) {
                 const prepData = {
@@ -241,7 +241,7 @@ function Graphs({ rawGraphData, setGraphChangeContent, setOverlayActive }) {
                 <div/>
             );
         }
-        const dataJson = JSON.parse(rawGraphData);
+        const dataJson = typeof rawGraphData === "string" ? JSON.parse(rawGraphData) : rawGraphData;
         if (dataJson !== null) {
             if (dataJson.priceFluctuation !== null && dataJson.priceFluctuation !== undefined) {
                 const data = {
@@ -326,7 +326,7 @@ function Graphs({ rawGraphData, setGraphChangeContent, setOverlayActive }) {
                 <div/>
             );
         }
-        const dataJson = JSON.parse(rawGraphData);
+        const dataJson = typeof rawGraphData === "string" ? JSON.parse(rawGraphData) : rawGraphData;
         if (dataJson !== null) {
             if (dataJson.offersVolume !== null && dataJson.offersVolume !== undefined) {
                 const maxVolume = Math.max(...dataJson.offersVolume.offerVolumes.map(v => v.volume));

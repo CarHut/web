@@ -15,7 +15,7 @@ function DefaultPage() {
         if (params.get("code") !== undefined && params.get("code") !== null) {
             fetchToken(params.get("code"));
         }
-    });
+    }, []);
 
 }
 

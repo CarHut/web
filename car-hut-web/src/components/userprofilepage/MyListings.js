@@ -16,7 +16,8 @@ function MyListings() {
         setLoading(true);
         try {
             const response = await APIMethods.getMyListings(); 
-            setCars(response);
+            // DELETE only deactivates an offer; the listings endpoint still returns it with active=false.
+            setCars(Array.isArray(response) ? response.filter((offer) => offer.active !== false) : []);
             setLoading(false);
         } catch (error) {
             console.log(`[UserProfilePage][MyListings][fetchMyListings][ERROR] - Cannot fetch listings from server. Stack trac message: ${error}`);
@@ -30,7 +31,7 @@ function MyListings() {
 
     const removeOffer = async (id) => {
         try {
-            const response = await APIMethods.removeOffer(id);
+            await APIMethods.removeOffer(id); // DELETE
             fetchMyListings();
         } catch (error) {
             console.log(`[UserProfilePage][MyListings][removeOffer][ERROR] - Cannot remove offer with id=${id}. Stack trace message: ${error}`);
@@ -44,17 +45,8 @@ function MyListings() {
     const fetchImagesForDisplayedCars = async () => {
         const imageList = [];
         for (let i = 0; i < cars.length; i++) {
-            try {
-                const data = await APIMethods.getImages(cars[i].id);
-                if (data !== null) {
-                    const url = `data:image/png;base64,${data[0]}`;
-                    imageList.push(url);
-                } else {
-                    imageList.push("no-image-found");
-                }
-            } catch (error) {
-                console.log(`[UserProfilePage][MyListings][fetchImagesForDisplayedCars][ERROR] - Cannot fetch images for displayed car with id=${cars[i].id}. Stack trace message: ${error}`);
-            }
+            // null when the offer has no image (404)
+            imageList.push(await APIMethods.getFirstImageDataUrl(cars[i].id));
         }
         setImagesForDisplayedCars(imageList);
     } 
@@ -64,11 +56,11 @@ function MyListings() {
 
         for (let i = 0; i < cars.length; i++) {
             const car = cars[i];
-            const imageSrc = imagesForDisplayedCars[i];
+            const imageSrc = imagesForDisplayedCars[i] ? imagesForDisplayedCars[i] : require('../../images/carhut_logo.png');
 
             offerElements.push(<div>
                 <Link
-                    to={`/carOffer?${car.id}`}
+                    to={`/carOffer?carId=${car.id}`}
                     style={{textDecoration: 'none'}}
                 >
                     <div className='my-listing-offer-wrapper' key={i}>

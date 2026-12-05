@@ -1,397 +1,449 @@
-import Constants from '../constants/Constants.js';
+import apiClient, { ApiError } from './apiClient.js';
+
+/*
+ * All calls go to the CarHut monolith (/api, see backend ENDPOINTS.md).
+ * Every method returns the plain payload (no UnifiedRESTResponseModel wrapper anymore)
+ * and throws ApiError (status, message, body) when the server answers with a non-2xx status.
+ */
+
+const SUCCESS_STATUSES = [200, 201, 204];
+export const isSuccessStatus = (status) => SUCCESS_STATUSES.includes(status);
+
+const currentUserId = () => localStorage.getItem('userId');
+
+const requireUserId = () => {
+    const userId = currentUserId();
+    if (!userId) {
+        throw new ApiError(401, { message: 'You are not logged in.' }, null);
+    }
+    return userId;
+};
+
+const emptyToNull = (value) => (value === undefined || value === null || value === '' || value === 'null' ? null : value);
+
+const toNumberString = (value) => {
+    const v = emptyToNull(value);
+    if (v === null) {
+        return null;
+    }
+    const digits = String(v).replace(/[^0-9]/g, '');
+    return digits === '' ? null : digits;
+};
+
+/** Converts image bytes from the API (byte array as JSON numbers or base64 string) to a data URL. */
+export const imageBytesToDataUrl = (bytes) => {
+    if (bytes === null || bytes === undefined) {
+        return null;
+    }
+    if (typeof bytes === 'string') {
+        return bytes.length === 0 ? null : `data:image/png;base64,${bytes}`;
+    }
+    if (Array.isArray(bytes)) {
+        if (bytes.length === 0) {
+            return null;
+        }
+        const u8 = Uint8Array.from(bytes, (b) => b & 0xff);
+        let binary = '';
+        const chunk = 0x8000;
+        for (let i = 0; i < u8.length; i += chunk) {
+            binary += String.fromCharCode.apply(null, u8.subarray(i, i + chunk));
+        }
+        return `data:image/png;base64,${btoa(binary)}`;
+    }
+    return null;
+};
+
+// ---- catalog lookups used to turn brand/model names into ids (cached per page load) ----
+let brandsCache = null;
+const modelsCache = {};
+
+const getBrandsCached = async () => {
+    if (brandsCache === null) {
+        brandsCache = await apiClient.get('/brands', { auth: false });
+    }
+    return brandsCache;
+};
+
+const getModelsForBrandIdCached = async (brandId) => {
+    if (modelsCache[brandId] === undefined) {
+        modelsCache[brandId] = await apiClient.get(`/brands/${encodeURIComponent(brandId)}/models`, { auth: false });
+    }
+    return modelsCache[brandId];
+};
+
+const resolveBrandId = async (brand) => {
+    const value = emptyToNull(brand);
+    if (value === null) {
+        return null;
+    }
+    if (/^\d+$/.test(String(value))) {
+        return String(value);
+    }
+    const brands = await getBrandsCached();
+    const found = brands.find((b) => String(b.brand).toLowerCase() === String(value).toLowerCase());
+    return found ? String(found.id) : null;
+};
+
+const resolveModelId = async (brandId, model) => {
+    const value = emptyToNull(model);
+    if (value === null || brandId === null) {
+        return null;
+    }
+    if (/^\d+$/.test(String(value))) {
+        // Model names like "100" exist, so a numeric value is looked up by name first.
+        const models = await getModelsForBrandIdCached(brandId);
+        const byName = models.find((m) => String(m.model) === String(value));
+        return byName ? String(byName.id) : String(value);
+    }
+    const models = await getModelsForBrandIdCached(brandId);
+    const found = models.find((m) => String(m.model).toLowerCase() === String(value).toLowerCase());
+    return found ? String(found.id) : null;
+};
+
+const looksLikeOfferFilterModel = (filter) =>
+    filter && ('brandId' in filter || 'modelId' in filter || 'bodyTypes' in filter || 'fuel' in filter);
+
+/**
+ * Turns the filter objects used by the pages (brand/model names, fuelType, carTypes, ...)
+ * into the backend OfferFilterModel (ids as strings, fuel, bodyTypes, models [{brand, model}] with ids).
+ * Objects that already are an OfferFilterModel are only cleaned up.
+ */
+export const toOfferFilterModel = async (filter) => {
+    const f = filter || {};
+
+    if (looksLikeOfferFilterModel(f)) {
+        return {
+            brandId: toNumberString(f.brandId),
+            modelId: toNumberString(f.modelId),
+            priceFrom: toNumberString(f.priceFrom),
+            priceTo: toNumberString(f.priceTo),
+            mileageFrom: toNumberString(f.mileageFrom),
+            mileageTo: toNumberString(f.mileageTo),
+            yearFrom: toNumberString(f.yearFrom),
+            yearTo: toNumberString(f.yearTo),
+            location: emptyToNull(f.location),
+            fuel: emptyToNull(f.fuel),
+            powerFrom: toNumberString(f.powerFrom),
+            powerTo: toNumberString(f.powerTo),
+            displacementFrom: toNumberString(f.displacementFrom),
+            displacementTo: toNumberString(f.displacementTo),
+            gearbox: emptyToNull(f.gearbox),
+            drivetrain: emptyToNull(f.drivetrain),
+            models: Array.isArray(f.models) ? f.models : [],
+            bodyTypes: Array.isArray(f.bodyTypes) ? f.bodyTypes : [],
+            dateFrom: emptyToNull(f.dateFrom),
+            dateTo: emptyToNull(f.dateTo)
+        };
+    }
+
+    const brandId = await resolveBrandId(f.brand);
+    const modelId = await resolveModelId(brandId, f.model);
+
+    const models = [];
+    if (Array.isArray(f.models)) {
+        for (const entry of f.models) {
+            if (!entry) {
+                continue;
+            }
+            const entryBrandId = await resolveBrandId(entry.brand);
+            if (entryBrandId === null) {
+                continue;
+            }
+            const entryModelId = await resolveModelId(entryBrandId, entry.model);
+            models.push({ brand: entryBrandId, model: entryModelId });
+        }
+    }
+
+    const registrationFrom = f.registrationFrom ?? (f.registration && f.registration.registrationFrom);
+    const registrationTo = f.registrationTo ?? (f.registration && f.registration.registrationTo);
+
+    return {
+        brandId: brandId,
+        modelId: modelId,
+        priceFrom: toNumberString(f.priceFrom),
+        priceTo: toNumberString(f.priceTo),
+        mileageFrom: toNumberString(f.mileageFrom),
+        mileageTo: toNumberString(f.mileageTo),
+        yearFrom: toNumberString(registrationFrom),
+        yearTo: toNumberString(registrationTo),
+        location: emptyToNull(f.location),
+        fuel: emptyToNull(f.fuelType ?? f.fuel),
+        powerFrom: toNumberString(f.powerFrom),
+        powerTo: toNumberString(f.powerTo),
+        displacementFrom: toNumberString(f.displacementFrom),
+        displacementTo: toNumberString(f.displacementTo),
+        gearbox: emptyToNull(f.gearbox),
+        drivetrain: emptyToNull(f.powertrain ?? f.drivetrain),
+        models: models,
+        bodyTypes: Array.isArray(f.carTypes) ? f.carTypes.filter((t) => emptyToNull(t) !== null) : [],
+        dateFrom: null,
+        dateTo: null
+    };
+};
+
+/**
+ * Sort codes used by the search list (PFL, PFH, AFL, ...) -> backend sort-by/sort-order.
+ * The backend can sort by price, mileage, power and header only; date sorting (DAO/DAN) is unsorted.
+ */
+const SORT_CODES = {
+    PFL: ['price', 'ASC'], PFH: ['price', 'DESC'],
+    AFL: ['header', 'ASC'], AFH: ['header', 'DESC'],
+    MFL: ['mileage', 'ASC'], MFH: ['mileage', 'DESC'],
+    SFL: ['power', 'ASC'], SFH: ['power', 'DESC']
+};
+
+const resolveSort = (sortBy, sortOrder) => {
+    if (sortBy && SORT_CODES[sortBy]) {
+        return SORT_CODES[sortBy];
+    }
+    if (sortBy && ['price', 'mileage', 'power', 'header'].includes(sortBy) && (sortOrder === 'ASC' || sortOrder === 'DESC')) {
+        return [sortBy, sortOrder];
+    }
+    return [null, null];
+};
+
+/** Pages are 1-based end to end; anything below 1 is clamped to the first page. */
+const toPage = (currentPage) => {
+    const page = parseInt(currentPage, 10);
+    return Number.isNaN(page) || page < 1 ? 1 : page;
+};
+
+const toPerPage = (offersPerPage) => {
+    const perPage = parseInt(offersPerPage, 10);
+    return Number.isNaN(perPage) || perPage < 1 ? 10 : perPage;
+};
 
 const APIMethods = {
-    getOffersForMinMaxPoint: async (minmaxVal, minmaxValType, offersFilterModel, offersPerPage, currentPage) => {
-        const response = await fetch(Constants.proxyBasePath + `/carhut-api/get-offers-for-minmax-point?minmax-val=${minmaxVal}&minmax-val-type=${minmaxValType}&offers-per-page=${offersPerPage}&current-page=${currentPage}`, {
-            method: 'POST',
-            body: JSON.stringify(offersFilterModel),
-            headers: {
-               'Content-Type': 'application/json'
-            }
-        });
-        return await response.json();
-    },
-    getOffersForMedianPoint: async (medianVal, offersFilterModel, offersPerPage, currentPage) => {
-        const response = await fetch(Constants.proxyBasePath + `/carhut-api/get-offers-for-median-point?median-val=${medianVal}&offers-per-page=${offersPerPage}&current-page=${currentPage}`, {
-            method: 'POST',
-            body: JSON.stringify(offersFilterModel),
-            headers: {
-               'Content-Type': 'application/json'
-            }
-        });
-        return await response.json();
-    },
-    getImageByOfferId: async (offerId) => {
-        const response = await fetch(Constants.proxyBasePath + `/image-service/get-image-by-offer-id?offer-id=${offerId}`);
-        return await response.json();
-    },
-    getPriceComparisonData: async (filters, showMedian = false, showPriceRange = false, showPriceDistribution = false, showPriceFluctuation = false, showOffersVolume = false) => {
-        const requestOptions = {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(filters)
-        };
-        const response = await fetch(Constants.proxyBasePath + `/carhut-api/get-price-comparison-data?show-median=${showMedian}&show-price-range=${showPriceRange}&show-price-distribution=${showPriceDistribution}&show-price-fluctuation=${showPriceFluctuation}&show-offers-volume=${showOffersVolume}`, requestOptions);
-        return response;
-    },
-    addCarToSavedByUser: async (id, userId, carId) => {
-        const requestOptions = {
-            method: 'POST',
-            headers: {
-                'Authorization': 'Bearer ' + localStorage.getItem('token'),
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                id: -999,
-                userId: localStorage.getItem('username'),
-                carId: carId
-              })
-        };
 
-        const response = await fetch(Constants.baseAPIPath + 'carhut/savedCars/addSavedCarByUsername', requestOptions);
-        return response;
+    // ---------------------------------------------------------------- users
 
-    },
-    getTempCarWithId: async (id) => {
-        const url = Constants.baseAPIPath + `carhut/getTempCarWithId?carId=${id}`;
-        const response = await fetch(url);
-        const data = await response.json();
-        return data;
-    },
-    getCarWithId: async (id) => {
-        const url = Constants.baseAPIPath + `carhut/getCarWithId?carId=${id}`;
-        const response = await fetch(url);
-        const data = await response.json();
-        return data;
-    },
-    getModelsByBrandName: async (brandName) => {
-        const response = await fetch(Constants.proxyBasePath + `/carhut-api/get-models-by-brand-name?brand-name=${brandName}`);
-        return await response.json();
-    },
-    getAllBrands: async () => {
-        const response = await fetch(Constants.proxyBasePath + '/carhut-api/get-all-brands');
-        const data  = await response.json();
-        return data;
-    },
+    /** Profile of the logged-in user: {id, username, email, firstName, surname, dateRegistered, numOfOfferedCars, ...}. */
+    getCurrentUser: async () => apiClient.get('/users/me'),
+
+    /** Kept for existing callers (Account, PasswordResetPage). */
+    getUserDetailsInfo: async () => apiClient.get('/users/me'),
+
+    // ---------------------------------------------------------------- catalog
+
+    getAllBrands: async () => getBrandsCached(),
+
     getModelsByBrandId: async (brandId) => {
-        const response = await fetch(Constants.proxyBasePath + `/carhut-api/get-models-by-brand-id?brand-id=${brandId}`);
-        const data  = await response.json();
-        return data;
-    },
-    getOffersWithFilters: async (offersFilterModel, sortBy, sortOrder, offersPerPage, currentPage) => {
-        const response = await fetch(Constants.proxyBasePath + `/carhut-api/get-offers-with-filters?sort-by=${sortBy}&sort-order=${sortOrder}&offers-per-page=${offersPerPage}&current-page=${currentPage}`, {
-            method: 'POST',
-            body: JSON.stringify(offersFilterModel),
-            headers: {
-               'Content-Type': 'application/json'
-            }
-        });
-        return await response.json();
-    },
-    getUserDetailsInfo: async () => {
-        const requestOptions = {
-            method: 'POST',
-            headers: { 
-                'Authorization': 'Bearer ' + localStorage.getItem('token'),
-                'Content-Type': 'application/json' 
-            },
-            body: JSON.stringify({
-                authenticationPrincipal: {
-                    username: localStorage.getItem('username')
-                },
-                dto: {
-                    username: localStorage.getItem('username')
-                }
-            }) 
+        if (emptyToNull(brandId) === null) {
+            return [];
         }
-        const response = await fetch(Constants.baseAPIPath + 'auth/getUserDetailsInfo', requestOptions);
-        return await response.json();
+        return getModelsForBrandIdCached(brandId);
     },
-    resetPasswordSendEmail: async (email) => {
-        const requestOptions = {
-            method: 'POST',
-            headers: { 
-                'Authorization': 'Bearer ' + localStorage.getItem('token'),
-                'Content-Type': 'application/json' 
-            },
-            body: email
+
+    /** Models of a brand by brand name: GET /models?brand= */
+    getModelsByBrand: async (brandName) => {
+        if (emptyToNull(brandName) === null) {
+            return [];
         }
+        return apiClient.get('/models', { query: { brand: brandName }, auth: false });
+    },
 
-        return await fetch(Constants.baseAPIPath + 'auth/resetPasswordSendEmail', requestOptions);
+    getModelsByBrandName: async (brandName) => APIMethods.getModelsByBrand(brandName),
 
-    },
-    getSavedCarsByUsername: async () => {
-        const requestOption = {
-            method: 'POST',
-            headers: {
-                'Authorization': 'Bearer ' + localStorage.getItem('token'),
-                'Content-Type': 'application/json'
-            },
-            body: localStorage.getItem('username')
-        };
-        
-        const response = await fetch(Constants.baseAPIPath + 'carhut/savedCars/getSavedCarsByUsername', requestOption)
-        return await response.json();
-    },
-    removeSavedCarByUsername: async (carId) => {
-        const requestOption = {
-            method: 'POST',
-            headers: {
-                'Authorization': 'Bearer ' + localStorage.getItem('token'),
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                id: 'not-specified',
-                userId: localStorage.getItem('username'),
-                carId: carId
-            })
-        };
+    getBrandIdFromBrandName: async (brand) => apiClient.get('/brands/id', { query: { name: brand }, auth: false }),
 
-        return await fetch(Constants.baseAPIPath + 'carhut/savedCars/removeSavedCarByUsername', requestOption);
-    },
-    resetPasswordInitiate: async (resetPasswordToken, newPassword, repeatNewPassword, email) => {
-        const requestOptions = {
-            method: 'POST',
-            headers: { 
-                'Authorization': 'Bearer ' + localStorage.getItem('token'),
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                'passwordResetToken': resetPasswordToken,
-                'newPassword': newPassword,
-                'repeatedNewPassword': repeatNewPassword,
-                'email': email
-            })
-        }
+    getModelIdByModelName: async (model, brandId) =>
+        apiClient.get(`/brands/${encodeURIComponent(brandId)}/models/id`, { query: { name: model }, auth: false }),
 
-        return await fetch(Constants.baseAPIPath + 'auth/resetPasswordInitiate', requestOptions);
-    },
-    getBodyTypes: async () => {
-        const response = await fetch(Constants.baseAPIPath + 'carhut/getBodyTypes');
-        const data = await response.json();
-        return data;
-    },
-    getGearboxTypes: async () => {
-        const response = await fetch(Constants.baseAPIPath + 'carhut/getGearboxTypes');
-        const data = await response.json();
-        return data;
-    },
-    getFuelTypes: async () => {
-        const response = await fetch(Constants.proxyBasePath + '/carhut-api/get-fuel-types');
-        const data = await response.json();
-        return data;
-    },
-    getPowertrainTypes: async () => {
-        const response = await fetch(Constants.baseAPIPath + 'carhut/getPowertrainTypes');
-        const data = await response.json();
-        return data;
-    },
-    getColors: async () => {
-        const response = await fetch(Constants.baseAPIPath + 'carhut/getColors');
-        const data = await response.json();
-        return data;
-    },
-    getFeatures: async () => {
-        const response = await fetch(Constants.baseAPIPath + 'carhut/getFeatures');
-        const data = await response.json();
-        return data;
-    },
-    getBrandIdFromBrandName: async (brand) => {
-        const response = await fetch(Constants.proxyBasePath + `/carhut-api/get-brand-id-from-brand-name?brand=${brand}`);
-        const data = await response.json();
-        return data;
-    },
-    getModelIdByModelName: async (model, brandId) => {
-        const response = await fetch(Constants.proxyBasePath + `/carhut-api/get-model-id-from-model-name?model=${model}&brand-id=${brandId}`);
-        const data = await response.json();
-        return data;
-    },
-    getFeatureIdByFeatureName: async (feature) => {
-        const response = await fetch(Constants.baseAPIPath + 'carhut/getFeatureIdByFeatureName?feature=' + feature);
-        const data = await response.json();
-        return data;
-    },
-    getImages: async (carId) => {
-        const response = await fetch(Constants.baseAPIPath + 'carhut/getImages?carId=' + carId);
-        const data = await response.json();
-        return data;
-    },
-    getColorStringNameFromColorId: async (colorId) => {
-        const response = await fetch(Constants.baseAPIPath + 'carhut/getColorStringNameFromColorId?colorId=' + colorId);
-        const data = await response.text();
-        return data;
-    },
-    getFeatureNameByFeatureId: async (featureId) => {
-        const response = await fetch(Constants.baseAPIPath + 'carhut/getFeatureNameByFeatureId?featureId=' + featureId);
-        const data = await response.json();
-        return data;
-    },
+    getColors: async () => apiClient.get('/colors', { auth: false }),
+
+    getColorStringNameFromColorId: async (colorId) =>
+        apiClient.get(`/colors/${encodeURIComponent(colorId)}/name`, { auth: false }),
+
+    getFeatures: async () => apiClient.get('/features', { auth: false }),
+
+    getFeatureIdByFeatureName: async (feature) => apiClient.get('/features/id', { query: { name: feature }, auth: false }),
+
+    getFeatureNameByFeatureId: async (featureId) =>
+        apiClient.get(`/features/${encodeURIComponent(featureId)}/name`, { auth: false }),
+
+    /** Feature names for several ids: GET /features/names?ids=1,2,3 */
     getMultipleFeaturesByIds: async (featureIds) => {
-        const requestOptions = {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(featureIds) 
+        if (!Array.isArray(featureIds) || featureIds.length === 0) {
+            return [];
         }
-
-        const response = await fetch(Constants.baseAPIPath + 'carhut/getMultipleFeaturesByIds', requestOptions);
-        const data = await response.json();
-        return data;
+        return apiClient.get('/features/names', { query: { ids: featureIds.join(',') }, auth: false });
     },
-    uploadImage: async (imageData) => {
-        const response = await fetch(Constants.baseAPIPath + 'carhut/uploadImage', {
-            method: 'POST',
-            body: imageData,
+
+    getBodyTypes: async () => apiClient.get('/body-types', { auth: false }),
+    getGearboxTypes: async () => apiClient.get('/gearbox-types', { auth: false }),
+    getFuelTypes: async () => apiClient.get('/fuel-types', { auth: false }),
+    getPowertrainTypes: async () => apiClient.get('/powertrain-types', { auth: false }),
+
+    // ---------------------------------------------------------------- offers
+
+    getCarWithId: async (id) => apiClient.get(`/offers/${encodeURIComponent(id)}`, { auth: false }),
+
+    /** Search with the page filter objects (names) or an OfferFilterModel; currentPage is 1-based. */
+    getCarsWithFilters: async (filter, sortBy, sortOrder, offersPerPage, currentPage) => {
+        const [sort, order] = resolveSort(sortBy, sortOrder);
+        return apiClient.post('/offers/search', await toOfferFilterModel(filter), {
+            auth: false,
+            query: {
+                'sort-by': sort,
+                'sort-order': order,
+                'offers-per-page': toPerPage(offersPerPage),
+                'current-page': toPage(currentPage)
+            }
         });
+    },
 
-        return response;
+    getOffersWithFilters: async (filter, sortBy, sortOrder, offersPerPage, currentPage) =>
+        APIMethods.getCarsWithFilters(filter, sortBy, sortOrder, offersPerPage, currentPage),
+
+    /** Number of offers matching the filter, as a plain number. */
+    getNumberOfFilteredCars: async (filter) => {
+        const count = await apiClient.post('/offers/search/count', await toOfferFilterModel(filter), { auth: false });
+        const number = Number(count);
+        return Number.isNaN(number) ? 0 : number;
     },
-    addCarToDatabase: async (requestOptions) => {
-        const response =  await fetch(Constants.baseAPIPath + 'carhut/addCarToDatabase', requestOptions);
-        return response;
-    },
-    getNumberOfFilteredCars: async (carHutFilterObject) => {
-        const requestOptions = {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(carHutFilterObject)
+
+    getOffersForMedianPoint: async (medianVal, filter, offersPerPage, currentPage) =>
+        apiClient.post('/offers/search/median-point', await toOfferFilterModel(filter), {
+            auth: false,
+            query: {
+                'median-val': Math.round(Number(medianVal)),
+                'offers-per-page': toPerPage(offersPerPage),
+                'current-page': toPage(currentPage)
+            }
+        }),
+
+    getOffersForMinMaxPoint: async (minmaxVal, minmaxValType, filter, offersPerPage, currentPage) =>
+        apiClient.post('/offers/search/minmax-point', await toOfferFilterModel(filter), {
+            auth: false,
+            query: {
+                'minmax-val': Math.round(Number(minmaxVal)),
+                'minmax-val-type': minmaxValType,
+                'offers-per-page': toPerPage(offersPerPage),
+                'current-page': toPage(currentPage)
+            }
+        }),
+
+    /** Price comparison graphs data (ComparisonGraphsData). */
+    getPriceComparisonData: async (filters, showMedian = false, showPriceRange = false, showPriceDistribution = false,
+                                   showPriceFluctuation = false, showOffersVolume = false) =>
+        apiClient.post('/offers/statistics', filters, {
+            auth: false,
+            query: {
+                'show-median': showMedian,
+                'show-price-range': showPriceRange,
+                'show-price-distribution': showPriceDistribution,
+                'show-price-fluctuation': showPriceFluctuation,
+                'show-offers-volume': showOffersVolume
+            }
+        }),
+
+    /** Listings of the logged-in user. */
+    getMyListings: async () => apiClient.get(`/offers/seller/${encodeURIComponent(requireUserId())}`),
+
+    /** Removes (deactivates) an own offer. */
+    removeOffer: async (offerId) => apiClient.delete(`/offers/${encodeURIComponent(offerId)}`),
+
+    /**
+     * Creates an offer: multipart part `json` (Offer, sellerId = logged-in user id) and parts `files` (images).
+     * Returns the new offer id.
+     */
+    addOffer: async (offer, files = []) => {
+        const formData = new FormData();
+        formData.append('json', new Blob([JSON.stringify({ ...offer, sellerId: requireUserId() })], { type: 'application/json' }));
+        for (const file of files || []) {
+            formData.append('files', file);
         }
-        const response = await fetch(Constants.proxyBasePath + "/carhut-api/get-number-of-filtered-offers", requestOptions);
-        return await response.json();
+        return apiClient.post('/offers', formData);
     },
-    registerInitiate: async (registrationBody) => {
-        const requestOptions = {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(registrationBody)
+
+    getOffersByIds: async (ids) => apiClient.post('/offers/by-ids', ids),
+
+    // ---------------------------------------------------------------- images
+
+    /** All images of an offer as byte arrays. */
+    getImages: async (offerId) => apiClient.get(`/images/offers/${encodeURIComponent(offerId)}`, { auth: false }),
+
+    /** First image of an offer as raw bytes; null when the offer has no image (404). */
+    getImageByOfferId: async (offerId) => {
+        try {
+            return await apiClient.get(`/images/offers/${encodeURIComponent(offerId)}/first`, { auth: false });
+        } catch (error) {
+            if (error instanceof ApiError && error.status === 404) {
+                return null;
+            }
+            throw error;
         }
+    },
 
-        const response = await fetch(Constants.baseAPIPath + "register/registerInitiate", requestOptions);
-        return response;
+    /** First image of an offer as data URL; null when there is none or it cannot be loaded. */
+    getFirstImageDataUrl: async (offerId) => {
+        try {
+            return imageBytesToDataUrl(await APIMethods.getImageByOfferId(offerId));
+        } catch (error) {
+            console.log(`[APIMethods][getFirstImageDataUrl] - Cannot fetch image for offer ${offerId}: ${error}`);
+            return null;
+        }
     },
-    verifyAccount: async (token) => {
-        const response = await fetch(Constants.baseAPIPath + `register/verifyAccount?token=${token}`);
-        return response;
-    },
-    getUsernameByUserId: async (userId) => {
-        const response = await fetch(Constants.baseAPIPath + `carhut/getUsernameByUserId?userId=${userId}`);
-        const dummy = await response.text();
-        return dummy;
-    },
-    getFirstNameAndSurnameByUserId: async (userId) => {
-        const response = await fetch(Constants.baseAPIPath + `carhut/getFirstNameAndSurnameByUserId?userId=${userId}`);
-        return await response.text();
-    },
-    getOffersNumByUserId: async (userId) => {
-        const response = await fetch(Constants.baseAPIPath + `carhut/getOffersNumByUserId?userId=${userId}`);
-        return await response.text();
-    },
-    getEmailByUserId: async (userId) => {
-        const response = await fetch(Constants.baseAPIPath + `carhut/getEmailByUserId?userId=${userId}`);
-        return await response.text(); 
-    },
-    getMyListings: async () => {
-        const requestOption = {
-            method: 'POST',
-            headers: {
-                'Authorization': 'Bearer ' + localStorage.getItem('token'),
-                'Content-Type': 'application/json'
-            }
-        };
 
-        const response = await fetch(Constants.baseAPIPath + `carhut/getMyListings?username=${localStorage.getItem('username')}`, requestOption);
-        return await response.json(); 
-    },
-    removeOffer: async (carId) => {
-        const requestOption = {
-            method: 'POST',
-            headers: {
-                'Authorization': 'Bearer ' + localStorage.getItem('token'),
-                'Content-Type': 'application/json'
-            }
-        };
+    // ---------------------------------------------------------------- saved cars
 
-        const response = await fetch(Constants.baseAPIPath + `carhut/removeOffer?carId=${carId}`, requestOption);
-        return await response.text(); 
-    },
-    addNewSavedSearch: async (savedSearchEntity) => {
-        const requestOption = {
-            method: 'POST',
-            headers: {
-                'Authorization': 'Bearer ' + localStorage.getItem('token'),
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(savedSearchEntity)
-        };
+    getSavedCars: async () => apiClient.get(`/saved-cars/${encodeURIComponent(requireUserId())}`),
 
-        const response = await fetch(Constants.baseAPIPath + `carhut/savedSearches/addNewSavedSearch`, requestOption);
-        return response; 
-    },
-    getSavedSearchesByUsername: async (username) => {
-        const requestOption = {
-            method: 'POST',
-            headers: {
-                'Authorization': 'Bearer ' + localStorage.getItem('token'),
-                'Content-Type': 'application/json'
-            }
-        };
+    addSavedCar: async (carId) => apiClient.post('/saved-cars', { carId: carId, userId: requireUserId() }),
 
-        const response = await fetch(Constants.baseAPIPath + `carhut/savedSearches/getSavedSearchesByUsername?username=${username}`, requestOption);
-        return await response.json(); 
-    },
-    getUserIdByUsername: async (username) => {
-        const requestOption = {
-            method: 'GET',
-            headers: {
-                'Authorization': 'Bearer ' + localStorage.getItem('token'),
-                'Content-Type': 'application/json'
-            }
-        };
+    removeSavedCar: async (carId) =>
+        apiClient.delete(`/saved-cars/${encodeURIComponent(requireUserId())}/${encodeURIComponent(carId)}`),
 
-        const response = await fetch(Constants.baseAPIPath + `carhut/getUserIdByUsername?username=${username}`, requestOption);
-        return await response.text(); 
-    },
-    removeSavedSearch: async (id) => {
-        const requestOption = {
-            method: 'GET',
-            headers: {
-                'Authorization': 'Bearer ' + localStorage.getItem('token'),
-                'Content-Type': 'application/json'
-            }
-        };
+    // ---------------------------------------------------------------- saved searches
 
-        const response = await fetch(Constants.baseAPIPath + `carhut/savedSearches/removeSavedSearch?savedSearchId=${id}`, requestOption);
-        return response.text();
+    getSavedSearches: async () => apiClient.get(`/saved-searches/${encodeURIComponent(requireUserId())}`),
+
+    /** Saves a search (SavedSearch body; userId is set to the logged-in user). Returns the new id. */
+    addNewSavedSearch: async (savedSearch) => {
+        const body = { ...savedSearch, userId: requireUserId() };
+        delete body.id;
+        return apiClient.post('/saved-searches', body);
     },
+
+    removeSavedSearch: async (searchId) =>
+        apiClient.delete(`/saved-searches/${encodeURIComponent(requireUserId())}/${encodeURIComponent(searchId)}`),
+
+    // ---------------------------------------------------------------- ratings
+
+    /** Seller rating {sellerId, rating, numOfRatings}; null when the seller has no ratings yet (404). */
     getSellerRating: async (sellerId) => {
-        const response = await fetch(Constants.baseAPIPath + `rating/getSellerRating?sellerId=${sellerId}`);
-        return await response.json();
-    },
-    giveSellerRating: async (userId, sellerId, rating) => {
-        
-        const requestOptions = {
-            method: "POST",
-            headers: {
-                'Authorization': 'Bearer ' + localStorage.getItem('token'),
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                sellerId: sellerId,
-                userId: userId,
-                rating: rating
-            })
+        try {
+            return await apiClient.get(`/ratings/${encodeURIComponent(sellerId)}`, { auth: false });
+        } catch (error) {
+            if (error instanceof ApiError && error.status === 404) {
+                return null;
+            }
+            throw error;
         }
+    },
 
-        const response = await fetch(Constants.baseAPIPath + `rating/giveSellerRating`, requestOptions);
-        return response;
-    }
-}
+    giveSellerRating: async (sellerId, rating) =>
+        apiClient.post('/ratings', { sellerId: sellerId, userId: requireUserId(), rating: rating }),
+
+    // ---------------------------------------------------------------- registration
+
+    /** Returns GenericResponseModel {bodyPayload, statusMessage, statusCode}; throws ApiError (message = statusMessage). */
+    registerInitiate: async (registrationBody) =>
+        apiClient.post('/auth/register', registrationBody, { auth: false, redirectOn401: false }),
+
+    verifyAccount: async (token) =>
+        apiClient.get('/auth/verify-registration', { query: { token: token }, auth: false, redirectOn401: false }),
+
+    // ---------------------------------------------------------------- not available in the monolith
+    // There is no backend endpoint for these (see backend ENDPOINTS.md). They fail with a clear error
+    // so callers can fall back instead of calling a path that does not exist.
+
+    resetPasswordSendEmail: async () => { throw new ApiError(501, { message: 'Password reset is not available yet.' }, null); },
+    resetPasswordInitiate: async () => { throw new ApiError(501, { message: 'Password reset is not available yet.' }, null); },
+    getUsernameByUserId: async () => { throw new ApiError(501, { message: 'Seller details are not available.' }, null); },
+    getFirstNameAndSurnameByUserId: async () => { throw new ApiError(501, { message: 'Seller details are not available.' }, null); },
+    getOffersNumByUserId: async () => { throw new ApiError(501, { message: 'Seller details are not available.' }, null); },
+    getEmailByUserId: async () => { throw new ApiError(501, { message: 'Seller details are not available.' }, null); }
+};
 
 export default APIMethods;

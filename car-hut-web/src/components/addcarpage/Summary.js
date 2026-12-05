@@ -42,81 +42,37 @@ function Summary() {
             setLoading(false);
             return;
         }
-        const featureIds = [];
+        // Numeric columns (price, mileage, year, power, displacement) must be whole numbers or empty.
+        const digitsOnly = (value) => (value === undefined || value === null ? "" : String(value).replace(/[^0-9]/g, ""));
+        const yearOf = (value) => {
+            const match = String(value ?? "").match(/[0-9]{4}/);
+            return match ? match[0] : "";
+        };
 
-        for (const feature of carModel.features) {
-            try {
-                featureIds.push(await APIMethods.getFeatureIdByFeatureName(feature));
-            } catch (error) {
-                console.log(`[AddCarPage][Summary][handleCreatedOffer][ERROR] - Cannot fetch featureId from server (feature=${feature}). Stack trace message: ${error}`);
-                setShowErrorMessage(true);
-                setLoading(false);
-                return;
-            }
-        }
-
-        const formData = new FormData();
-
-        // Add carHutCar data as a JSON string
-        const carHutCar = {
-            sellerId: localStorage.getItem('username'),
-            sellerAddress: carModel.sellerAddress,
+        // Fields of the backend Offer model. Features, consumption, colours other than the exterior one, etc.
+        // have no column in the monolith yet and are not sent. sellerId is set to the logged-in user id in APIMethods.addOffer.
+        const offer = {
             brandId: brandId,
             modelId: modelId,
             header: carModel.header,
-            price: carModel.price,
-            mileage: carModel.mileage,
-            registration: carModel.registration,
-            enginePower: carModel.enginePower,
-            engineDisplacement: carModel.engineDisplacement,
+            price: digitsOnly(carModel.price),
             fuel: carModel.fuel,
-            fuelConsumptionAvg: carModel.fuelConsumptionAvg,
-            fuelConsumptionCity: carModel.fuelConsumptionCity,
-            fuelConsumptionHighway: carModel.fuelConsumptionHighway,
+            year: yearOf(carModel.registration),
+            displacement: digitsOnly(carModel.engineDisplacement),
+            mileage: digitsOnly(carModel.mileage),
+            bodyType: carModel.bodyType ?? "Not stated",
             gearbox: carModel.gearbox,
-            gearboxGears: carModel.gearboxGears,
-            bodyType: 'Not stated',
-            powertrain: carModel.powertrain,
-            description: carModel.description,
-            baseImgPath: 'this',
-            previousOwners: carModel.previousOwners,
-            energyEffClass: carModel.energyEffClass,
-            seats: carModel.seats,
-            doors: carModel.doors,
-            emissionClass: carModel.emissionClass,
-            exteriorColorId: carModel.exteriorColorId,
-            interiorColorId: carModel.interiorColorId,
-            damageStatus: carModel.damageStatus === 'Yes' ? true : false,
-            parkingSensors: carModel.parkingSensors === 'Yes' ? true : false,
-            parkingCameras: carModel.parkingCameras === 'Yes' ? true : false,
-            countryOfOrigin: carModel.countryOfOrigin,
-            technicalInspectionDate: carModel.technicalInspectionDate,
-            emissionInspectionDate: carModel.emissionInspectionDate,
-            features: featureIds
+            drivetrain: carModel.powertrain,
+            color: carModel.exteriorColorId,
+            location: carModel.sellerAddress,
+            moreInfo: carModel.description,
+            power: digitsOnly(carModel.enginePower)
         };
-        formData.append('carHutCar', new Blob([JSON.stringify(carHutCar)], { type: 'application/json' }));
-
-        for (const file of carModel.images) {
-            formData.append('multipartFiles', file);
-        }
-    
-        const requestOptions = {
-            method: 'POST',
-            headers: {
-                'Authorization': 'Bearer ' + localStorage.getItem('token')
-            },
-            body: formData
-        };
-
-        console.log(formData);
 
         try {
-            const response = await APIMethods.addCarToDatabase(requestOptions);
-            if (response.status === 200) {
-                nav('/addCar/success');
-            } else {
-                setShowErrorMessage(true);
-            }
+            // multipart: part "json" = offer, parts "files" = images; answers 201 + new offer id
+            await APIMethods.addOffer(offer, carModel.images);
+            nav("/addCar/success");
         } catch (error) {
             console.log(`[AddCarPage][Summary][handleCreatedOffer][ERROR] - Cannot save car offer to server. Stack trace message: ${error}`);
             setShowErrorMessage(true);

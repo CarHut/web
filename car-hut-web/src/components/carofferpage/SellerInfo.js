@@ -41,51 +41,30 @@ function SellerInfo({car}) {
         
     }
 
-    const fetchOffersNum = async () => {
-        try {
-            setOffersNum(await APIMethods.getOffersNumByUserId(car.sellerId));
-        } catch (error) {
-            console.log(`[CarOfferPage][SellerInfo][fetchOffersNum][ERROR] - Cannot fetch offers number from sellerId=${car.sellerId}. Stack trace message: ${error}`);
-        }
-    }
-
-    const fetchSellerFullName = async () => {
-        try {
-            setSellerFullName(await APIMethods.getFirstNameAndSurnameByUserId(car.sellerId));
-        } catch (error) {
-            console.log(`[CarOfferPage][SellerInfo][fetchSellerFullName][ERROR] - Cannot fetch seller full name from sellerId=${car.sellerId}. Stack trace message: ${error}`);
-        }
-    }
-
-    const fetchSellerEmail = async () => {
-        try {
-            setSellerEmail(await APIMethods.getEmailByUserId(car.sellerId));
-        } catch (error) {
-            console.log(`[CarOfferPage][SellerInfo][fetchSellerFullName][ERROR] - Cannot fetch seller email from sellerId=${car.sellerId}. Stack trace message: ${error}`);
-        }
-    }
-
-    const fetchSellerUsername = async () => {
-        try {
-            setSellerUsername(await APIMethods.getUsernameByUserId(car.sellerId));
-        } catch (error) {
-            console.log(`[CarOfferPage][SellerInfo][fetchUsernameByUserId][ERROR] - Cannot fetch seller username from userId=${car.sellerId}. Stack trace message: ${error}`);
-        }
+    // The backend has no public seller-profile endpoint yet (name, e-mail, username, offer count by user id),
+    // so these fields show neutral fallbacks instead of calling endpoints that do not exist.
+    const applySellerFallbacks = () => {
+        const isMe = car.sellerId !== undefined && car.sellerId !== null && String(car.sellerId) === localStorage.getItem('userId');
+        setSellerFullName(isMe ? 'You' : 'Private seller');
+        setSellerEmail('Not available');
+        setOffersNum('Not available');
+        setSellerUsername(isMe ? localStorage.getItem('username') : '');
     }
 
     const pickRoute = () => {
-        return `/userProfile/chats/with?username=${sellerUsername}`;
+        const usernameParam = sellerUsername ? `&username=${encodeURIComponent(sellerUsername)}` : '';
+        return `/userProfile/chats/with?userId=${encodeURIComponent(car.sellerId)}${usernameParam}`;
     }
 
     const handleChatAccessibility = async () => {
         // User isn't logged in
-        if (localStorage.getItem('username') === null) {  
+        if (localStorage.getItem('token') === null || localStorage.getItem('userId') === null) {
             setCanAccessChat(false);
             return;
         }
 
         // User cannot send message to themselves
-        if (sellerUsername === localStorage.getItem('username')) {
+        if (String(car.sellerId) === localStorage.getItem('userId')) {
             setCanAccessChat(false);
             return;
         }
@@ -94,16 +73,10 @@ function SellerInfo({car}) {
     }
 
     useEffect(() => {
-        fetchOffersNum();
-        fetchSellerFullName();
-        fetchSellerEmail();
-        fetchSellerUsername();
+        applySellerFallbacks();
         fetchSellerRating();
-    }, []);
-
-    useEffect(() => {
         handleChatAccessibility();
-    }, [sellerUsername]);
+    }, []);
 
     return (
         <div className='seller-info-body'>
@@ -132,8 +105,8 @@ function SellerInfo({car}) {
                     <div className='seller-info-content-column-wrapper'>
                         <div className='seller-info-content-body-text'>{sellerEmail}</div>
                         <div className='seller-info-content-body-text'>{offersNum}</div>
-                        <div className='seller-info-content-body-text'>{sellerRating === null ? 'No rating' : sellerRating.rating}</div>
-                        <div className='seller-info-content-body-text'>{sellerRating === null ? 0 : sellerRating.numOfRatings}</div>
+                        <div className='seller-info-content-body-text'>{sellerRating === null || sellerRating === undefined ? 'No rating' : sellerRating.rating}</div>
+                        <div className='seller-info-content-body-text'>{sellerRating === null || sellerRating === undefined ? 0 : sellerRating.numOfRatings}</div>
                     </div>
                 </div>
             </div>

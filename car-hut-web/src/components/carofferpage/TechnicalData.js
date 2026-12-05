@@ -1,4 +1,3 @@
-import APIMethods from '../../api/APIMethods';
 import '../../css/carofferpage/TechnicalData.css';
 import { useState, useEffect } from 'react';
 
@@ -9,40 +8,10 @@ function TechnicalData({car}) {
     const [exteriorColor, setExteriorColor] = useState("");
 
 
-    const fetchExteriorColorStringFromColorId = async () => {
-        if (car.exteriorColorId !== undefined || car.exteriorColorId !== null) {
-            try {
-                const color = await APIMethods.getColorStringNameFromColorId(car.exteriorColorId);
-                setExteriorColor(color);
-            } catch (error) {
-                console.log(`[CarOfferPage][TechnicalData][fetchExteriorColorStringFromColorId][ERROR] - Cannot fetch exterior color for id=${car.exteriorColorId}. Stack trace message: ${error}`);
-            }
-        }
-    }
-
-    const fetchInteriorColorStringFromColorId = async () => {
-        if (car.interiorColorId !== undefined || car.interiorColorId !== null) {
-            try {
-                const color = await APIMethods.getColorStringNameFromColorId(car.exteriorColorId);
-                setInteriorColor(color);
-            } catch (error) {
-                console.log(`[CarOfferPage][TechnicalData][fetchInteriorColorStringFromColorId][ERROR] - Cannot fetch interior color for id=${car.interiorColorId}. Stack trace message: ${error}`);
-            }
-        }
-    }
-
+    // Backend offers carry the colour name in `color`; offers being created carry exteriorColorId/interiorColorId (names).
     useEffect(() => {
-        if (car.exteriorColorId === undefined) {
-            fetchExteriorColorStringFromColorId();
-        } else {
-            setExteriorColor(car.exteriorColorId);
-        }
-
-        if (car.interiorColorId === undefined) {
-            fetchInteriorColorStringFromColorId();
-        } else {
-            setInteriorColor(car.interiorColorId);
-        }
+        setExteriorColor(car.exteriorColorId ?? car.color ?? "Not stated");
+        setInteriorColor(car.interiorColorId ?? "Not stated");
     }, []);
 
 
@@ -66,15 +35,15 @@ function TechnicalData({car}) {
                         </div>
                         <div className='technical-data-body-line'>
                             <div className='technical-data-content-text'>Power</div>
-                            <div className='technical-data-content-text-value'>{carModel.enginePower}</div>    
+                            <div className='technical-data-content-text-value'>{carModel.enginePower ?? carModel.power}</div>    
                         </div>
                         <div className='technical-data-body-line'>
                             <div className='technical-data-content-text'>Displacement</div>
-                            <div className='technical-data-content-text-value'>{carModel.engineDisplacement}</div>    
+                            <div className='technical-data-content-text-value'>{carModel.engineDisplacement ?? carModel.displacement}</div>    
                         </div>
                         <div className='technical-data-body-line'>
                             <div className='technical-data-content-text'>Powertrain</div>
-                            <div className='technical-data-content-text-value'>{carModel.powertrain}</div>    
+                            <div className='technical-data-content-text-value'>{carModel.powertrain ?? carModel.drivetrain}</div>    
                         </div>
                         <div className='technical-data-body-line'>
                             <div className='technical-data-content-text'>Fuel</div>
@@ -168,15 +137,15 @@ function TechnicalData({car}) {
                     </div>
                     <div className='technical-data-body-line'>
                         <div className='technical-data-content-text'>Power</div>
-                        <div className='technical-data-content-text-value'>{carModel.enginePower}</div>    
+                        <div className='technical-data-content-text-value'>{carModel.enginePower ?? carModel.power}</div>    
                     </div>
                     <div className='technical-data-body-line'>
                         <div className='technical-data-content-text'>Displacement</div>
-                        <div className='technical-data-content-text-value'>{carModel.engineDisplacement}</div>    
+                        <div className='technical-data-content-text-value'>{carModel.engineDisplacement ?? carModel.displacement}</div>    
                     </div>
                     <div className='technical-data-body-line'>
                         <div className='technical-data-content-text'>Powertrain</div>
-                        <div className='technical-data-content-text-value'>{carModel.powertrain}</div>    
+                        <div className='technical-data-content-text-value'>{carModel.powertrain ?? carModel.drivetrain}</div>    
                     </div>
                     <div className='technical-data-body-line'>
                         <div className='technical-data-content-text'>Fuel</div>

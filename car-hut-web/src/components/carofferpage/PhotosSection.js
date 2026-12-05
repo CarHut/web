@@ -1,6 +1,6 @@
 import '../../css/carofferpage/PhotosSection.css';
 import { useEffect, useState } from 'react';
-import APIMethods from '../../api/APIMethods';
+import APIMethods, { imageBytesToDataUrl } from '../../api/APIMethods';
 import LoadingCircle from '../../components/maincomponents/LoadingCircle';
 
 function PhotosSection({ car }) {
@@ -33,7 +33,9 @@ function PhotosSection({ car }) {
 
         try {
             const fetchedData = await APIMethods.getImages(carId);
-            const imageUrls = fetchedData.map((bytes) => `data:image/png;base64,${bytes}`)
+            const imageUrls = (Array.isArray(fetchedData) ? fetchedData : [])
+                .map((bytes) => imageBytesToDataUrl(bytes))
+                .filter((url) => url !== null);
             setImages(imageUrls);
             setLoading(false);
         } catch (error) {
