@@ -2,7 +2,7 @@ import { Bar, Line } from "react-chartjs-2";
 import { Chart, Legend, scales } from 'chart.js/auto';
 import { createPath } from "react-router-dom";
 import '../../css/comparepage/Graphs.css';
-import { use, useState } from "react";
+import { useState } from "react";
 
 /**
  * setGraphChangeContent structure:
