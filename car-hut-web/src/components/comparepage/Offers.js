@@ -188,7 +188,7 @@ function Offers({ graphChangeContent, filters, numOfOffers }) {
                             </div>
                         </div>
                         <div className='offer-price-label'>{offer.price} €</div>
-                        <div className='offer-params-row'>{offer.dateAdded ? new Date(offer.dateAdded).toLocaleDateString() : ''}</div>
+                        <div className='offer-params-row'>{(offer.date ?? offer.dateAdded) ? new Date(offer.date ?? offer.dateAdded).toLocaleDateString() : ''}</div>
                     </div>
                     <div className="offer-right-wrapper">
                     <LazyLoadImage

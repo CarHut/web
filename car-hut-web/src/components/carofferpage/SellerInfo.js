@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import APIMethods from '../../api/APIMethods';
+import APIMethods, { sellerDisplayName } from '../../api/APIMethods';
 import '../../css/carofferpage/SellerInfo.css';
 import { useEffect, useState } from 'react';
 import Star from '../maincomponents/Star';
@@ -10,7 +10,6 @@ function SellerInfo({car}) {
 
     const [offersNum, setOffersNum] = useState('');
     const [sellerFullName, setSellerFullName] = useState('');
-    const [sellerEmail, setSellerEmail] = useState('');
     const [sellerUsername, setSellerUsername] = useState('');
     const [sellerRating, setSellerRating] = useState(null);
     const [canAccessChat, setCanAccessChat] = useState(false);
@@ -41,19 +40,23 @@ function SellerInfo({car}) {
         
     }
 
-    // The backend has no public seller-profile endpoint yet (name, e-mail, username, offer count by user id),
-    // so these fields show neutral fallbacks instead of calling endpoints that do not exist.
-    const applySellerFallbacks = () => {
-        const isMe = car.sellerId !== undefined && car.sellerId !== null && String(car.sellerId) === localStorage.getItem('userId');
-        setSellerFullName(isMe ? 'You' : 'Private seller');
-        setSellerEmail('Not available');
-        setOffersNum('Not available');
-        setSellerUsername(isMe ? localStorage.getItem('username') : '');
+    // Public seller info: GET /users/{id}/public (no e-mail). Neutral fallbacks when it cannot be loaded.
+    const fetchSellerInfo = async () => {
+        const seller = await APIMethods.getPublicUser(car.sellerId);
+        if (seller === null) {
+            setSellerFullName('Private seller');
+            setSellerUsername('Not available');
+            setOffersNum('Not available');
+            return;
+        }
+        setSellerFullName(sellerDisplayName(seller) || 'Private seller');
+        setSellerUsername(seller.username || 'Not available');
+        setOffersNum(seller.numOfOfferedCars ?? 'Not available');
     }
 
+    // Chat sending stays disabled for now, so the link only carries the seller id (no username).
     const pickRoute = () => {
-        const usernameParam = sellerUsername ? `&username=${encodeURIComponent(sellerUsername)}` : '';
-        return `/userProfile/chats/with?userId=${encodeURIComponent(car.sellerId)}${usernameParam}`;
+        return `/userProfile/chats/with?userId=${encodeURIComponent(car.sellerId)}`;
     }
 
     const handleChatAccessibility = async () => {
@@ -73,7 +76,7 @@ function SellerInfo({car}) {
     }
 
     useEffect(() => {
-        applySellerFallbacks();
+        fetchSellerInfo();
         fetchSellerRating();
         handleChatAccessibility();
     }, []);
@@ -97,13 +100,13 @@ function SellerInfo({car}) {
                 </div>
                 <div className='seller-info-content-row-wrapper'>
                     <div className='seller-info-content-column-wrapper'>
-                        <div className='seller-info-content-body-text-opacity'>E-mail</div>
+                        <div className='seller-info-content-body-text-opacity'>Username</div>
                         <div className='seller-info-content-body-text-opacity'>Offers posted</div>
                         <div className='seller-info-content-body-text-opacity'>Seller rating</div>
                         <div className='seller-info-content-body-text-opacity'>Number of ratings</div>
                     </div>
                     <div className='seller-info-content-column-wrapper'>
-                        <div className='seller-info-content-body-text'>{sellerEmail}</div>
+                        <div className='seller-info-content-body-text'>{sellerUsername}</div>
                         <div className='seller-info-content-body-text'>{offersNum}</div>
                         <div className='seller-info-content-body-text'>{sellerRating === null || sellerRating === undefined ? 'No rating' : sellerRating.rating}</div>
                         <div className='seller-info-content-body-text'>{sellerRating === null || sellerRating === undefined ? 0 : sellerRating.numOfRatings}</div>

@@ -183,20 +183,21 @@ export const toOfferFilterModel = async (filter) => {
 
 /**
  * Sort codes used by the search list (PFL, PFH, AFL, ...) -> backend sort-by/sort-order.
- * The backend can sort by price, mileage, power and header only; date sorting (DAO/DAN) is unsorted.
+ * The backend sorts by price, mileage, power, header and dateAdded.
  */
 const SORT_CODES = {
     PFL: ['price', 'ASC'], PFH: ['price', 'DESC'],
     AFL: ['header', 'ASC'], AFH: ['header', 'DESC'],
     MFL: ['mileage', 'ASC'], MFH: ['mileage', 'DESC'],
-    SFL: ['power', 'ASC'], SFH: ['power', 'DESC']
+    SFL: ['power', 'ASC'], SFH: ['power', 'DESC'],
+    DAO: ['dateAdded', 'ASC'], DAN: ['dateAdded', 'DESC']
 };
 
 const resolveSort = (sortBy, sortOrder) => {
     if (sortBy && SORT_CODES[sortBy]) {
         return SORT_CODES[sortBy];
     }
-    if (sortBy && ['price', 'mileage', 'power', 'header'].includes(sortBy) && (sortOrder === 'ASC' || sortOrder === 'DESC')) {
+    if (sortBy && ['price', 'mileage', 'power', 'header', 'dateAdded'].includes(sortBy) && (sortOrder === 'ASC' || sortOrder === 'DESC')) {
         return [sortBy, sortOrder];
     }
     return [null, null];
@@ -213,9 +214,43 @@ const toPerPage = (offersPerPage) => {
     return Number.isNaN(perPage) || perPage < 1 ? 10 : perPage;
 };
 
+// Public seller info per user id, cached for the page load (one request per seller, even when
+// several offers of the same seller are shown at once). Failed lookups are not cached.
+const publicUserCache = new Map();
+
+/** "First Surname", falling back to the username, or null. */
+export const sellerDisplayName = (publicUser) => {
+    if (!publicUser) {
+        return null;
+    }
+    const fullName = [publicUser.firstName, publicUser.surname].filter((part) => part && String(part).trim()).join(' ');
+    return fullName || publicUser.username || null;
+};
+
 const APIMethods = {
 
     // ---------------------------------------------------------------- users
+
+    /**
+     * Public seller info {id, username, firstName, surname, numOfOfferedCars} (GET /users/{id}/public, no token).
+     * Returns null when the user does not exist or the request fails, so callers can show a fallback.
+     */
+    getPublicUser: async (userId) => {
+        if (emptyToNull(userId) === null) {
+            return null;
+        }
+        const key = String(userId);
+        if (!publicUserCache.has(key)) {
+            const pending = apiClient.get(`/users/${encodeURIComponent(key)}/public`, { auth: false })
+                .catch((error) => {
+                    publicUserCache.delete(key);
+                    console.log(`[APIMethods][getPublicUser] - Cannot fetch seller ${key}: ${error}`);
+                    return null;
+                });
+            publicUserCache.set(key, pending);
+        }
+        return publicUserCache.get(key);
+    },
 
     /** Profile of the logged-in user: {id, username, email, firstName, surname, dateRegistered, numOfOfferedCars, ...}. */
     getCurrentUser: async () => apiClient.get('/users/me'),
@@ -439,11 +474,7 @@ const APIMethods = {
     // so callers can fall back instead of calling a path that does not exist.
 
     resetPasswordSendEmail: async () => { throw new ApiError(501, { message: 'Password reset is not available yet.' }, null); },
-    resetPasswordInitiate: async () => { throw new ApiError(501, { message: 'Password reset is not available yet.' }, null); },
-    getUsernameByUserId: async () => { throw new ApiError(501, { message: 'Seller details are not available.' }, null); },
-    getFirstNameAndSurnameByUserId: async () => { throw new ApiError(501, { message: 'Seller details are not available.' }, null); },
-    getOffersNumByUserId: async () => { throw new ApiError(501, { message: 'Seller details are not available.' }, null); },
-    getEmailByUserId: async () => { throw new ApiError(501, { message: 'Seller details are not available.' }, null); }
+    resetPasswordInitiate: async () => { throw new ApiError(501, { message: 'Password reset is not available yet.' }, null); }
 };
 
 export default APIMethods;
