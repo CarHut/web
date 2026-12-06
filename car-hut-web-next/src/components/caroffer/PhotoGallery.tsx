@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 
 interface PhotoGalleryProps {
-  /** Data URLs or links of the offer's photos. */
-  images: string[]
+  /** The offer's photos: the large one and its small version for the thumbnail strip. */
+  images: { src: string; thumb: string }[]
   loading: boolean
   title: string
 }
@@ -101,7 +101,9 @@ export function PhotoGallery({ images, loading, title }: PhotoGalleryProps) {
         onPointerCancel={() => (start.current = null)}
       >
         <img
-          src={images[current]}
+          key={images[current].src}
+          src={images[current].src}
+          decoding="async"
           alt={`${title}, photo ${current + 1} of ${count}`}
           className="h-full w-full object-contain"
           draggable={false}
@@ -133,9 +135,9 @@ export function PhotoGallery({ images, loading, title }: PhotoGalleryProps) {
 
       {count > 1 && (
         <div ref={thumbs} className="flex gap-2 overflow-x-auto pb-1" aria-label="Photo thumbnails">
-          {images.map((src, i) => (
+          {images.map((image, i) => (
             <button
-              key={i}
+              key={image.src}
               type="button"
               data-index={i}
               onClick={() => setIndex(i)}
@@ -145,7 +147,7 @@ export function PhotoGallery({ images, loading, title }: PhotoGalleryProps) {
                 i === current ? 'border-accent' : 'border-transparent opacity-70 hover:opacity-100'
               }`}
             >
-              <img src={src} alt="" className="h-full w-full object-cover" draggable={false} />
+              <img src={image.thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" draggable={false} />
             </button>
           ))}
         </div>

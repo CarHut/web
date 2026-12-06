@@ -5,7 +5,7 @@
 import { session } from '../auth/session'
 import { ApiError, apiClient } from './client'
 import { resolveSort, toOfferFilterModel, toPage, toPerPage, type CatalogLookup, type SortInput } from './filters'
-import { imageBytesToDataUrl } from './images'
+import { API_BASE_URL } from '../config/env'
 import type {
   Brand,
   ChatMessage,
@@ -14,13 +14,13 @@ import type {
   ComparisonGraphsData,
   Feature,
   GenericResponse,
-  ImageBytes,
   LoginCredentials,
   Model,
   NewOffer,
   NewSavedSearch,
   Offer,
   OfferFilterModel,
+  PageResponse,
   ComparisonRequest,
   PublicUser,
   SavedSearch,
@@ -256,6 +256,10 @@ export const offersApi = {
   /** Listings of the logged-in user. */
   myListings: () => apiClient.get<Offer[]>(`/offers/seller/${enc(requireUserId())}`),
 
+  /** One page of the user's listings (active first, then newest); size 1-50. */
+  myListingsPage: (page: number, size: number) =>
+    apiClient.get<PageResponse<Offer>>(`/offers/seller/${enc(requireUserId())}/page`, { query: { page, size } }),
+
   /** Removes (deactivates) an own offer. */
   remove: (offerId: string) => apiClient.delete(`/offers/${enc(offerId)}`),
 
@@ -277,40 +281,32 @@ export const offersApi = {
 
 // ---------------------------------------------------------------- images
 
+/** thumb: 480 px wide (cards), full: the whole photo (offer page). */
+export type ImageSize = 'thumb' | 'full'
+
+/**
+ * Images are plain files (`<img src>`), cached by the browser; the backend answers 404 when there is none.
+ * The JSON byte-array endpoints are only used by the old web app.
+ */
 export const imagesApi = {
-  /** All images of an offer. */
-  getAll: (offerId: string) => apiClient.get<ImageBytes[]>(`/images/offers/${enc(offerId)}`, PUBLIC),
+  /** URL of the offer's first photo. */
+  firstFileUrl: (offerId: string, size: ImageSize = 'thumb') =>
+    `${API_BASE_URL}/images/offers/${enc(offerId)}/first/file?size=${size}`,
 
-  /** All images of an offer as data URLs. */
-  getAllDataUrls: async (offerId: string) =>
-    (await imagesApi.getAll(offerId)).map(imageBytesToDataUrl).filter((url): url is string => url !== null),
+  /** URL of one photo (ids from {@link imagesApi.getIds}). */
+  fileUrl: (imageId: string, size: ImageSize = 'full') => `${API_BASE_URL}/images/files/${enc(imageId)}?size=${size}`,
 
-  /** First image of an offer; null when it has none. */
-  getFirst: async (offerId: string): Promise<ImageBytes> => {
-    try {
-      return await apiClient.get<ImageBytes>(`/images/offers/${enc(offerId)}/first`, PUBLIC)
-    } catch (error) {
-      if (isNotFound(error)) {
-        return null
-      }
-      throw error
-    }
-  },
-
-  /** First image of an offer as data URL; null when there is none or it cannot be loaded. */
-  getFirstDataUrl: async (offerId: string): Promise<string | null> => {
-    try {
-      return imageBytesToDataUrl(await imagesApi.getFirst(offerId))
-    } catch {
-      return null
-    }
-  },
+  /** Ids of the offer's photos, in gallery order. */
+  getIds: (offerId: string) => apiClient.get<string[]>(`/images/offers/${enc(offerId)}/ids`, PUBLIC),
 }
 
 // ---------------------------------------------------------------- saved cars
 
 export const savedCarsApi = {
   list: () => apiClient.get<Offer[]>(`/saved-cars/${enc(requireUserId())}`),
+  /** One page of the user's saved cars; size 1-50. */
+  listPage: (page: number, size: number) =>
+    apiClient.get<PageResponse<Offer>>(`/saved-cars/${enc(requireUserId())}/page`, { query: { page, size } }),
   add: (carId: string) => apiClient.post<null>('/saved-cars', { carId, userId: requireUserId() }),
   remove: (carId: string) => apiClient.delete(`/saved-cars/${enc(requireUserId())}/${enc(carId)}`),
 }

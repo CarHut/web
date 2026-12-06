@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { imagesApi, offersApi } from '../../api/endpoints'
+import { offersApi } from '../../api/endpoints'
 import type { Offer } from '../../api/types'
 import { compareList, MAX_COMPARE, useCompareList } from '../../compare/compareList'
 import { useAsync } from '../../hooks/useAsync'
@@ -8,6 +8,7 @@ import { paths } from '../../routes/paths'
 import { formatMileage, formatPrice } from '../../utils/format'
 import { clean, formatDrivetrain, formatPower, parseLocation } from '../../utils/offerDetails'
 import { Notice, Spinner } from '../ui/Notice'
+import { OfferPhoto } from '../ui/OfferPhoto'
 
 type Best = 'low' | 'high'
 
@@ -39,15 +40,13 @@ const ROWS: Row[] = [
 ]
 
 function Thumb({ offerId, alt }: { offerId: string; alt: string }) {
-  const image = useAsync(() => imagesApi.getFirstDataUrl(offerId), `image:${offerId}`)
   return (
-    <div className="h-24 w-full overflow-hidden rounded-lg bg-bg sm:h-32">
-      {image.status === 'success' && image.data ? (
-        <img src={image.data} alt={alt} className="h-full w-full object-cover" />
-      ) : (
-        <div className="flex h-full items-center justify-center text-xs text-muted">{image.status === 'loading' ? '' : 'No photo'}</div>
-      )}
-    </div>
+    <OfferPhoto
+      offerId={offerId}
+      alt={alt}
+      className="h-24 w-full rounded-lg bg-bg sm:h-32"
+      fallback={<span className="text-xs text-muted">No photo</span>}
+    />
   )
 }
 
