@@ -1,9 +1,10 @@
 import { Link, useLocation } from 'react-router-dom'
-import { imagesApi, sellerDisplayName, usersApi } from '../../api/endpoints'
+import { sellerDisplayName, usersApi } from '../../api/endpoints'
 import type { Offer } from '../../api/types'
 import { useAsync } from '../../hooks/useAsync'
 import { paths } from '../../routes/paths'
 import { formatMileage, formatPrice } from '../../utils/format'
+import { OfferPhoto } from '../ui/OfferPhoto'
 
 interface OfferListItemProps {
   offer: Offer
@@ -24,7 +25,6 @@ function HeartIcon({ filled }: { filled: boolean }) {
 
 /** Wide result card for the search list. */
 export function OfferListItem({ offer, saved, compare }: OfferListItemProps) {
-  const image = useAsync(() => imagesApi.getFirstDataUrl(offer.id), `image:${offer.id}`)
   const seller = useAsync(() => usersApi.getPublic(offer.sellerId), offer.sellerId ? `seller:${offer.sellerId}` : null)
   const location = useLocation()
   const from = { from: location.pathname + location.search }
@@ -45,19 +45,7 @@ export function OfferListItem({ offer, saved, compare }: OfferListItemProps) {
   return (
     <article className="relative flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition hover:border-accent/70 sm:flex-row">
       <Link to={href} state={from} className="block shrink-0 sm:w-60" tabIndex={-1} aria-hidden="true">
-        <div className="flex h-44 items-center justify-center bg-border/40 text-muted sm:h-full sm:min-h-44">
-          {image.status === 'success' && image.data ? (
-            <img src={image.data} alt="" className="h-full w-full object-cover" />
-          ) : image.status === 'loading' ? (
-            <div className="h-full w-full animate-pulse bg-border/60" />
-          ) : (
-            <svg viewBox="0 0 48 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-10 w-20" aria-hidden="true">
-              <path d="M4 17h40M8 17l3-7c1-2 2-3 5-3h14c3 0 5 1 7 3l5 4c1 1 2 2 2 3" strokeLinecap="round" strokeLinejoin="round" />
-              <circle cx="13" cy="18" r="3" />
-              <circle cx="35" cy="18" r="3" />
-            </svg>
-          )}
-        </div>
+        <OfferPhoto offerId={offer.id} className="h-44 sm:h-full sm:min-h-44" />
       </Link>
 
       <div className="flex flex-1 flex-col gap-3 p-4">

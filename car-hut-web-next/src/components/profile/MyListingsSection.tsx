@@ -1,18 +1,21 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { imagesApi, offersApi } from '../../api/endpoints'
+import { offersApi } from '../../api/endpoints'
 import type { Offer } from '../../api/types'
 import { useAuth } from '../../auth/useAuth'
 import { useAsync } from '../../hooks/useAsync'
+import { usePageParam } from '../../hooks/usePageParam'
 import { paths } from '../../routes/paths'
 import { formatMileage, formatPrice } from '../../utils/format'
 import { clean, formatDate, formatPower } from '../../utils/offerDetails'
 import { EmptyState, Notice } from '../ui/Notice'
+import { OfferPhoto } from '../ui/OfferPhoto'
+import { Pagination } from '../searchlist/Pagination'
+import { PageOutOfRange } from './PageOutOfRange'
 import { SectionHeader } from './SectionHeader'
 import { primaryLinkButton, secondaryButton } from './styles'
 
 function ListingCard({ offer, onDeleted }: { offer: Offer; onDeleted: () => void }) {
-  const image = useAsync(() => imagesApi.getFirstDataUrl(offer.id), `image:${offer.id}`)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -39,15 +42,7 @@ function ListingCard({ offer, onDeleted }: { offer: Offer; onDeleted: () => void
   return (
     <article className={`flex flex-col overflow-hidden rounded-xl border border-border bg-surface sm:flex-row ${active ? '' : 'opacity-70'}`}>
       <Link to={href} className="block shrink-0 sm:w-52" tabIndex={-1} aria-hidden="true">
-        <div className="flex h-40 items-center justify-center bg-border/40 text-muted sm:h-full sm:min-h-40">
-          {image.status === 'success' && image.data ? (
-            <img src={image.data} alt="" className="h-full w-full object-cover" />
-          ) : image.status === 'loading' ? (
-            <div className="h-full w-full animate-pulse bg-border/60" />
-          ) : (
-            <span className="text-xs">No photo</span>
-          )}
-        </div>
+        <OfferPhoto offerId={offer.id} className="h-40 sm:h-full sm:min-h-40" fallback={<span className="text-xs">No photo</span>} />
       </Link>
       <div className="flex flex-1 flex-col gap-2 p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -100,26 +95,34 @@ function ListingCard({ offer, onDeleted }: { offer: Offer; onDeleted: () => void
   )
 }
 
-/** The user's own offers with status and delete (port of MyListings). */
+/** Listings per page. */
+const PAGE_SIZE = 10
+
+/** The user's own offers with status and delete, a page at a time (active first, then newest). */
 export function MyListingsSection() {
   const { user } = useAuth()
+  const [page, setPage] = usePageParam()
   const [version, setVersion] = useState(0)
-  const listings = useAsync(() => offersApi.myListings(), user ? `my-listings:${user.id}:${version}` : null)
+  const listings = useAsync(
+    () => offersApi.myListingsPage(page, PAGE_SIZE),
+    user ? `my-listings:${user.id}:${page}:${version}` : null,
+  )
   const addCar = (
     <Link to={paths.addCar.root} className={primaryLinkButton}>
       + Add a car
     </Link>
   )
-  const offers = listings.status === 'success' ? [...listings.data].sort((a, b) => Number(b.active !== false) - Number(a.active !== false)) : []
-  const activeCount = offers.filter((o) => o.active !== false).length
+  const data = listings.status === 'success' ? listings.data : null
+  const offers = data?.items ?? []
 
   return (
     <>
       <SectionHeader
         title="My listings"
-        description={listings.status === 'success' ? `${activeCount} active listing${activeCount === 1 ? '' : 's'}` : 'Cars you are selling.'}
+        description={data ? `${data.totalItems} listing${data.totalItems === 1 ? '' : 's'}` : 'Cars you are selling.'}
         actions={addCar}
       />
+      {data && <PageOutOfRange page={page} totalPages={data.totalPages} onChange={setPage} />}
       {listings.status === 'loading' && (
         <div className="space-y-4" aria-label="Loading listings">
           <div className="h-40 animate-pulse rounded-xl bg-border/50" />
@@ -137,7 +140,7 @@ export function MyListingsSection() {
           }
         />
       )}
-      {listings.status === 'success' && offers.length === 0 && (
+      {data && data.totalItems === 0 && (
         <EmptyState title="You are not selling any cars yet" text="Create a listing in a few steps." action={addCar} />
       )}
       {offers.length > 0 && (
@@ -148,6 +151,11 @@ export function MyListingsSection() {
             </li>
           ))}
         </ul>
+      )}
+      {data && (
+        <div className="mt-6">
+          <Pagination page={data.page} totalPages={data.totalPages} onChange={setPage} />
+        </div>
       )}
     </>
   )

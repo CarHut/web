@@ -212,7 +212,14 @@ function MobileContactBar({ offer, isOwnOffer }: { offer: Offer; isOwnOffer: boo
 
 function OfferView({ offer, backTo }: { offer: Offer; backTo: string }) {
   const { user } = useAuth()
-  const images = useAsync(() => imagesApi.getAllDataUrls(offer.id).catch(() => []), `images:${offer.id}`)
+  const images = useAsync(
+    async () =>
+      (await imagesApi.getIds(offer.id).catch(() => [])).map((id) => ({
+        src: imagesApi.fileUrl(id, 'full'),
+        thumb: imagesApi.fileUrl(id, 'thumb'),
+      })),
+    `images:${offer.id}`,
+  )
   const moreInfo = useMemo(() => parseMoreInfo(offer.moreInfo), [offer.moreInfo])
   const isOwnOffer = user !== null && user.id === offer.sellerId
 

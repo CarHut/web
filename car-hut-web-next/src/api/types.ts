@@ -257,6 +257,15 @@ export interface ComparisonGraphsData {
 
 // ---------------------------------------------------------------- saved cars / searches
 
+/** One page of a list (`page` counts from 1). */
+export interface PageResponse<T> {
+  items: T[]
+  page: number
+  size: number
+  totalItems: number
+  totalPages: number
+}
+
 export interface SavedSearch {
   id: string
   userId: string
@@ -301,5 +310,3 @@ export interface OutgoingChatMessage {
   content: string
 }
 
-/** Image bytes from the API: a JSON byte array or a base64 string. */
-export type ImageBytes = number[] | string | null
