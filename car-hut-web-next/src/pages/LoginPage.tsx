@@ -134,15 +134,25 @@ function RegisterForm() {
   const [touched, setTouched] = useState<Partial<Record<keyof RegistrationForm, boolean>>>({})
   const [submitted, setSubmitted] = useState(false)
   const [serverError, setServerError] = useState<string | null>(null)
+  // A backend error that names a field (taken username or e-mail); shown under that field until it changes.
+  const [serverFieldError, setServerFieldError] = useState<{ name: keyof RegistrationForm; message: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
   const errors: RegistrationErrors = validateRegistration(form)
-  const shown = (name: keyof RegistrationForm) => (submitted || touched[name] ? (errors[name] ?? null) : null)
+  const shown = (name: keyof RegistrationForm): string | null => {
+    const clientError = submitted || touched[name] ? errors[name] : undefined
+    return clientError ?? (serverFieldError?.name === name ? serverFieldError.message : null)
+  }
 
   const field = (name: keyof RegistrationForm) => ({
     name,
     value: form[name],
-    onChange: (e: ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [name]: e.target.value })),
+    onChange: (e: ChangeEvent<HTMLInputElement>) => {
+      setForm((f) => ({ ...f, [name]: e.target.value }))
+      if (serverFieldError?.name === name) {
+        setServerFieldError(null)
+      }
+    },
     onBlur: () => setTouched((t) => ({ ...t, [name]: true })),
     error: shown(name),
   })
@@ -151,8 +161,9 @@ function RegisterForm() {
     event.preventDefault()
     setSubmitted(true)
     setServerError(null)
+    setServerFieldError(null)
+    const formElement = event.currentTarget
     if (Object.keys(errors).length > 0) {
-      const formElement = event.currentTarget
       // Focus the first invalid field once the errors are rendered.
       requestAnimationFrame(() => formElement.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus())
       return
@@ -173,6 +184,13 @@ function RegisterForm() {
       }
       setServerError(response?.statusMessage || 'Registration failed. Please try again later.')
     } catch (e) {
+      const fieldName = e instanceof ApiError && e.body && typeof e.body === 'object' ? e.body.field : undefined
+      if (e instanceof ApiError && (fieldName === 'username' || fieldName === 'email')) {
+        setServerFieldError({ name: fieldName, message: e.message })
+        requestAnimationFrame(() => formElement.querySelector<HTMLInputElement>(`[name="${fieldName}"]`)?.focus())
+        setBusy(false)
+        return
+      }
       setServerError(
         e instanceof ApiError && e.status === 503
           ? 'Registration is not available right now: this server cannot send verification e-mails.'

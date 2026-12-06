@@ -11,6 +11,8 @@ export interface ApiErrorBody {
   message?: string
   path?: string
   statusMessage?: string
+  /** Form field the error belongs to (registration: "username" or "email"). */
+  field?: string
 }
 
 // ---------------------------------------------------------------- users
