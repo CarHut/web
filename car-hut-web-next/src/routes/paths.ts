@@ -1,0 +1,32 @@
+/** URLs of the app (kept the same as in the old app so links and bookmarks keep working). */
+export const paths = {
+  root: '/',
+  main: '/mainPage',
+  moreFilters: '/moreFiltersPage',
+  searchList: '/searchList',
+  carOffer: '/carOffer',
+  login: '/login',
+  passwordReset: '/passwordReset',
+  registerEmailSent: '/register/emailSent',
+  registerVerified: '/register/successfulVerification',
+  compare: '/compare',
+  addCar: {
+    root: '/addCar',
+    mainInfo: '/addCar/mainInfo',
+    engineInfo: '/addCar/engineInfo',
+    additionalInfo: '/addCar/additionalInfo',
+    features: '/addCar/features',
+    addPhotos: '/addCar/addPhotos',
+    summary: '/addCar/summary',
+    success: '/addCar/success',
+  },
+  userProfile: {
+    root: '/userProfile',
+    account: '/userProfile/account',
+    savedCars: '/userProfile/savedCars',
+    myListings: '/userProfile/myListings',
+    savedSearches: '/userProfile/savedSearches',
+    chats: '/userProfile/chats',
+    chatWith: '/userProfile/chats/with',
+  },
+} as const
